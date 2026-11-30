@@ -14,6 +14,7 @@ import '../widgets/memo_tools.dart';
 import '../widgets/morph_icons.dart';
 import '../widgets/push_aside_route.dart';
 import '../widgets/viewer_dialogs.dart';
+import 'app_settings_screen.dart' show CareShieldIcon, CleanLockIcon, SimpleCrownIcon, StyleCircleGridIcon;
 
 typedef _Tr = String Function(String ko, String en, String zh, String ja);
 
@@ -32,7 +33,7 @@ class ButtonGuideScreen extends StatelessWidget {
       (_GuideKind.main, Icon(Icons.home_outlined, color: cs.onSurface), _tr('메인 화면', 'Main Screen', '主界面', 'メイン画面'),
           _tr('그룹·검색·파일 추가·휴지통·설정과 파일 다루기', 'Groups, search, adding files, trash, settings and files', '分组·搜索·添加文件·回收站·设置和文件操作', 'グループ・検索・ファイル追加・ゴミ箱・設定とファイル操作')),
       (_GuideKind.viewer, Icon(Icons.view_agenda_outlined, color: cs.onSurface), _tr('뷰어 도구 막대', 'Viewer Tool Bar', '阅读器工具栏', 'ビューアーツールバー'),
-          _tr('파일에 쓰이는 각종 도구', 'Various tools used for files', '用于文件的各种工具', 'ファイルに使う各種ツール')),
+          _tr('파일 뷰어에 쓰이는 각종 도구', 'Various tools used in the file viewer', '文件阅读器中使用的各种工具', 'ファイルビューアーで使う各種ツール')),
       (_GuideKind.memo, MemoToolIcon(kind: 'memo', color: cs.onSurface, size: 24), _tr('메모 도구 막대', 'Memo Tool Bar', '笔记工具栏', 'メモツールバー'),
           _tr('펜·지우개·스티커 등 메모 도구', 'Pen, eraser, sticker and other memo tools', '笔·橡皮擦·贴纸等笔记工具', 'ペン・消しゴム・ステッカーなどのメモツール')),
       (_GuideKind.docEdit, Icon(Icons.edit_note_rounded, color: cs.onSurface, size: 24), _tr('편집 도구 막대', 'Edit Tool Bar', '编辑工具栏', '編集ツールバー'),
@@ -422,18 +423,24 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
         ];
       case _GuideKind.settings:
         return [
-          _Step('style', tr('앱 스타일', 'App Style', '应用样式', 'アプリのスタイル'),
-              tr('앱의 메인 화면 배치를 바꿀 수 있어요', "Change the layout of the app's main screen", '可以更改应用的主屏幕布局', 'アプリのメイン画面の配置を変えられます')),
-          _Step('theme', tr('앱 테마', 'App Theme', '应用主题', 'アプリのテーマ'),
-              tr('앱의 화면 색상과 밝기 테마를 바꿀 수 있어요', "Change the app's screen color and brightness theme", '可以更改应用的屏幕颜色和亮度主题', 'アプリの画面カラーと明るさテーマを変えられます')),
+          _Step('style', tr('스타일', 'Style', '样式', 'スタイル'),
+              tr('컴팩트·와이드 중 화면 크기에 맞는 앱 스타일을 고를 수 있어요', 'Choose Compact or Wide app layout to fit your screen size', '可在紧凑和宽屏中选择适合屏幕尺寸的应用样式', 'コンパクト・ワイドから画面に合うスタイルを選べます')),
+          _Step('theme', tr('테마', 'Theme', '主题', 'テーマ'),
+              tr('앱의 화면 색상과 밝기(시스템·라이트·다크·편안한 모드)를 바꿀 수 있어요', 'Change the screen color and brightness (System, Light, Dark, Comfort)', '可更改屏幕颜色与亮度（系统·浅色·深色·护眼模式）', '画面の色や明るさ（システム・ライト・ダーク・目に優しい）を変えられます')),
           _Step('lang', tr('언어', 'Language', '语言', '言語'),
               tr('앱에 쓰는 언어를 바꿀 수 있어요', 'Change the app language', '可以更改应用语言', 'アプリで使う言語を変えられます')),
-          _Step('privacy', tr('사생활 보호', 'Privacy', '隐私保护', 'プライバシー保護'),
+          _Step('manage', tr('관리', 'Manage', '管理', '管理'),
+              tr('주사율 조절, 문서 렌더링 화질, 스냅샷·순수 검정·애니메이션 끄기, 임시 캐시 설정 및 데이터 지우기를 관리해요',
+                  'Manage refresh rate, render quality, snapshot/pure black/animation toggles, temporary cache and data reset',
+                  '管理刷新率、渲染画质、快照·纯黑·动画开关、临时缓存设置及数据清除',
+                  'リフレッシュレート・画質・スナップショット・ピュアブラック・アニメ設定・一時キャッシュ・データ削除を管理します')),
+          _Step('lock', tr('잠금', 'Lock', '锁定', 'ロック'),
               tr('앱 또는 파일을 잠글 수 있어요', 'Lock the app or files', '可以锁定应用或文件', 'アプリやファイルをロックできます')),
-          _Step('anim', tr('애니메이션 끄기', 'Turn Off Animations', '关闭动画', 'アニメーションをオフ'),
-              tr('모든 애니메이션을 끌 수 있어요', 'Turn off all animations', '可以关闭所有动画', 'すべてのアニメーションをオフにできます')),
           _Step('view', tr('파일 표시 방식', 'Bookshelf View Mode', '文件显示样式', 'ファイル表示形式'),
-              tr('서재에서 파일이 보이는 방식과 여러 설정을 바꿀 수 있어요', 'Change how files appear in your library and other display options', '可以更改书架中文件的显示方式及多项设置', '書斎でのファイルの表示方法や各種設定を変えられます')),
+              tr('목록형·표지형 선택과 형식·그룹·페이지 수 숨기기 등 서재 표시 옵션을 바꿀 수 있어요',
+                  'Switch between List/Cover view and toggle hiding extensions, groups or page counts',
+                  '可选择列表/封面视图及隐藏扩展名、分组、页数等选项',
+                  'リスト・表紙表示の切替や形式・グループ・ページ数の非表示を設定できます')),
           _Step('remember', tr('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'),
               tr('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます')),
           _Step('tapzone', tr('탭 영역', 'Tap Zones', '点击区域', 'タップ領域'),
@@ -452,10 +459,6 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
                   : tr('유료 기능과 업데이트 안내를 확인해요', 'See the paid features and how to update', '查看付费功能和更新说明', '有料機能とアップデートの案内を確認します')),
           _Step('hidepaid', tr('유료 기능 숨기기', 'Hide Paid Features', '隐藏付费功能', '有料機能を隠す'),
               tr('쓸 수 없는 유료 기능을 메뉴에서 숨겨요', 'Hides paid features you cannot use from the menus', '在菜单中隐藏无法使用的付费功能', '使えない有料機能をメニューから隠します')),
-          _Step('cache', tr('캐시 지우기', 'Clear Cache', '清除缓存', 'キャッシュを削除'),
-              tr('다시 만들 수 있는 임시 파일만 지워요', 'Deletes only temporary files that can be rebuilt', '只删除可以重新生成的临时文件', '作り直せる一時ファイルだけを削除します')),
-          _Step('data', tr('데이터 지우기', 'Clear Data', '清除数据', 'データを削除'),
-              tr('앱을 처음 설치한 상태로 되돌려요', 'Resets the app to how it was when first installed', '将应用恢复到刚安装时的状态', 'アプリをインストール直後の状態に戻します')),
           _Step('guide', tr('가이드', 'Guide', '指南', 'ガイド'),
               tr('앱의 모든 설명을 볼 수 있어요', 'View all instructions for the app', '可以查看应用的全部说明', 'アプリのすべての説明を見られます')),
           _Step('faq', tr('자주 묻는 질문', 'FAQ', '常见问题', 'よくある質問'),
@@ -1252,8 +1255,8 @@ class _SettingsMock extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     Widget section(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
-          child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: cs.primary)),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
+          child: Text(t, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant)),
         );
     Widget item(String id, Widget leading, String title, {String? sub, bool toggle = false}) => ListTile(
           key: k(id),
@@ -1264,31 +1267,38 @@ class _SettingsMock extends StatelessWidget {
           trailing: toggle ? Switch(value: false, onChanged: (_) {}) : Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
         );
     return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: false, title: Text(tr('앱 설정', 'App Settings', '应用设置', 'アプリ設定'), style: const TextStyle(fontWeight: FontWeight.w800))),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.settings_outlined, size: 23, color: cs.onSurface),
+            const SizedBox(width: 14),
+            Text(tr('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 320),
         children: [
           section(tr('일반', 'General', '通用', '一般')),
-          item('style', const Icon(Icons.dashboard_customize_outlined), tr('앱 스타일', 'App Style', '应用样式', 'アプリのスタイル'), sub: tr('컴팩트', 'Compact', '紧凑', 'コンパクト')),
-          item('theme', const Icon(Icons.brightness_auto_outlined), tr('앱 테마', 'App Theme', '应用主题', 'アプリのテーマ'), sub: tr('기본 시스템', 'System default', '跟随系统', 'システムのデフォルト')),
-          item('lang', const LanguageGlyphIcon(size: 23), tr('언어', 'Language', '语言', '言語')),
-          item('privacy', const Icon(Icons.lock_outline), tr('사생활 보호', 'Privacy', '隐私保护', 'プライバシー保護')),
-          item('anim', const Icon(Icons.motion_photos_off_outlined), tr('애니메이션 끄기', 'Turn Off Animations', '关闭动画', 'アニメーションをオフ'), toggle: true),
+          item('style', StyleCircleGridIcon(size: 23, color: cs.onSurface), tr('스타일', 'Style', '样式', 'スタイル'), sub: tr('컴팩트', 'Compact', '紧凑', 'コンパクト')),
+          item('theme', const Icon(Icons.light_mode_outlined), tr('테마', 'Theme', '主题', 'テーマ'), sub: tr('라이트 모드', 'Light mode', '浅色模式', 'ライトモード')),
+          item('lang', const LanguageGlyphIcon(size: 23), tr('언어', 'Language', '语言', '言語'), sub: tr('기본 시스템', 'System default', '跟随系统', 'システムのデフォルト')),
+          item('manage', CareShieldIcon(size: 23, color: cs.onSurface), tr('관리', 'Manage', '管理', '管理'), sub: tr('주사율·화질·절전·애니메이션·캐시 관리', 'Refresh rate, quality, power saving, animations & cache', '刷新率·画质·省电·动画·缓存管理', 'リフレッシュレート・画質・省電力・アニメ・キャッシュ')),
+          item('lock', CleanLockIcon(size: 23, color: cs.onSurface), tr('잠금', 'Lock', '锁定', 'ロック'), sub: tr('앱·파일을 잠글 수 있어요', 'Lock your app and files', '可以锁定应用和文件', 'アプリ・ファイルをロックできます')),
           section(tr('파일', 'Files', '文件', 'ファイル')),
-          item('view', const Icon(Icons.view_list_rounded), tr('파일 표시 방식', 'Bookshelf View Mode', '文件显示样式', 'ファイル表示形式')),
-          item('remember', const Icon(Icons.bookmark_added_outlined), tr('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'), toggle: true),
-          item('tapzone', const Icon(Icons.grid_view_outlined), tr('탭 영역', 'Tap Zones', '点击区域', 'タップ領域')),
-          item('folders', const Icon(Icons.folder_open_outlined), tr('탐색할 폴더', 'Folders to Search', '要查找的文件夹', '探すフォルダ')),
+          item('view', const Icon(Icons.view_list_rounded), tr('파일 표시 방식', 'Bookshelf View Mode', '文件显示样式', 'ファイル表示形式'), sub: tr('목록형 (리스트)', 'List View', '列表视图', 'リスト表示')),
+          item('remember', const Icon(Icons.bookmark_added_outlined), tr('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'), sub: tr('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます'), toggle: true),
+          item('tapzone', const Icon(Icons.grid_view_outlined), tr('탭 영역', 'Tap Zones', '点击区域', 'タップ領域'), sub: tr('영역별로 눌렀을 때의 동작을 정해요', 'Set what tapping each area does', '设置点击各区域时的操作', 'エリアごとにタップしたときの動作を決めます')),
+          item('folders', const Icon(Icons.folder_open_outlined), tr('탐색할 폴더', 'Folders to Search', '要查找的文件夹', '探すフォルダ'), sub: tr('파일 탐색·글꼴 찾기가 찾을 폴더', 'Where Find Files and Find Fonts search', '查找文件·查找字体的位置', 'ファイル検索・フォント検索が探すフォルダ')),
           section(tr('글꼴', 'Fonts', '字体', 'フォント')),
-          item('docfont', const DocPairIcon(size: 25), tr('한글·워드 글꼴', 'HWP·Word Fonts', 'HWP·Word 字体', 'HWP・Wordフォント')),
-          item('appfont', const Icon(Icons.font_download_outlined), tr('앱 글꼴', 'App Font', '应用字体', 'アプリのフォント')),
-          item('epubfont', FileTypeIcon(ext: 'epub', size: 24, color: cs.onSurface), tr('EPUB 글꼴', 'EPUB Font', 'EPUB字体', 'EPUBフォント')),
+          item('docfont', const DocPairIcon(size: 25), tr('한글·워드 글꼴', 'HWP·Word Fonts', 'HWP·Word 字体', 'HWP・Wordフォント'), sub: tr('문서 글꼴', 'Document fonts', '文档字体', '文書フォント')),
+          item('appfont', const Icon(Icons.font_download_outlined), tr('앱 글꼴', 'App Font', '应用字体', 'アプリのフォント'), sub: tr('메뉴·목록·설정 화면 글꼴', 'Font for menus, lists and settings', '菜单、列表、设置的字体', 'メニュー・一覧・設定のフォント')),
+          item('epubfont', FileTypeIcon(ext: 'epub', size: 24, color: cs.onSurface), tr('EPUB 글꼴', 'EPUB Font', 'EPUB字体', 'EPUBフォント'), sub: tr('EPUB 책 본문 글꼴', 'Font for EPUB book text', 'EPUB正文字体', 'EPUB本文のフォント')),
           section(tr('프로', 'Pro', '专业版', 'プロ')),
-          item('pro', const Icon(Icons.workspace_premium_outlined), tr('이리ERI 프로', '이리ERI Pro', '이리ERI 专业版', '이리ERI プロ')),
+          item('pro', SimpleCrownIcon(size: 23, color: cs.onSurface), tr('이리ERI 프로', '이리ERI Pro', '이리ERI 专业版', '이리ERI プロ')),
           item('hidepaid', const Icon(Icons.visibility_off_outlined), tr('유료 기능 숨기기', 'Hide Paid Features', '隐藏付费功能', '有料機能を隠す'), toggle: true),
-          section(tr('데이터', 'Data', '数据', 'データ')),
-          item('cache', const Icon(Icons.cleaning_services_outlined), tr('캐시 지우기', 'Clear Cache', '清除缓存', 'キャッシュを削除')),
-          item('data', const Icon(Icons.delete_forever_outlined), tr('데이터 지우기', 'Clear Data', '清除数据', 'データを削除')),
           section(tr('도움말', 'Help', '帮助', 'ヘルプ')),
           item('guide', const Icon(Icons.lightbulb_outline), tr('가이드', 'Guide', '指南', 'ガイド')),
           item('faq', const Icon(Icons.help_outline), tr('자주 묻는 질문', 'FAQ', '常见问题', 'よくある質問')),

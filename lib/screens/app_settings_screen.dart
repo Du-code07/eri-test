@@ -1207,7 +1207,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 _expandableItem(
                   sectionKey: 'style',
                   icon: Icons.dashboard_customize_outlined,
-                  leading: _StyleCircleGridIcon(size: 23, color: cs.onSurface),
+                  leading: StyleCircleGridIcon(size: 23, color: cs.onSurface),
                   title: _t('스타일', 'Style', '样式', 'スタイル'),
                   subtitle: _styleLabel(StorageService.appStyle.value),
                   bodyBuilder: _buildStyleContent,
@@ -1384,8 +1384,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 }
 
 /// 스타일 아이콘: 첫 번째(좌상단) 칸을 동그라미로 그린 2x2 커스텀 레이아웃 아이콘
-class _StyleCircleGridIcon extends StatelessWidget {
-  const _StyleCircleGridIcon({required this.size, required this.color});
+class StyleCircleGridIcon extends StatelessWidget {
+  const StyleCircleGridIcon({required this.size, required this.color});
   final double size;
   final Color color;
 

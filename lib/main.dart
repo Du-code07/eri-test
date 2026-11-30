@@ -1213,10 +1213,10 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             'Added memo/edit tool reordering with 4-bar preview in Tool Settings and unlimited horizontal-scrolling top bar buttons',
             '在工具设置中新增笔记与编辑工具排序及四栏预览，并支持顶部栏按钮无限添加与横向滑动',
             'ツール設定にメモ・編集ツールの並べ替えと4段プレビューを追加し、上部バーのボタンを無制限でスライド可能に改善'),
-        _tr('설정창 하위 메뉴를 인라인 펼침 방식으로 개편하고, 모든 알림창을 상단 단일 안내로 통일',
-            'Redesigned settings submenus with inline top-scroll expansion and unified all alerts into a single top banner',
-            '将设置子菜单改版为顶部联动内联展开样式，并将所有提示统一为顶部单条通知',
-            '設定のサブメニューを上端連動のインライン展開に変更し、すべての通知を上部の単一バナーに統一'),
+        _tr('설정창 하위 메뉴를 인라인 펼침 방식으로 개편하고, 가이드와 모든 알림창을 상단 단일 안내로 통일',
+            'Redesigned settings submenus with inline top-scroll expansion, updated Guide screens, and unified all alerts into a single top banner',
+            '将设置子菜单改版为顶部联动内联展开样式，更新指南说明并将所有提示统一为顶部单条通知',
+            '設定のサブメニューを上端連動のインライン展開に変更し、ガイドとすべての通知を上部の単一バナーに統一'),
       ];
       await showCenterDialog<void>(
         context: context,
