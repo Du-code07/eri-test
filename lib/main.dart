@@ -1201,22 +1201,22 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
       final cs = Theme.of(context).colorScheme;
       final Color sig = AppColors.of(context);
       final List<String> notes = [
-        _tr('한글(HWP/HWPX)·워드(DOCX) 직접 편집 강화 (굵기·기울임·밑줄·글자 크기·색상·드래그 돋보기)',
-            'Enhanced HWP/HWPX & Word (DOCX) editing (bold, italic, underline, font size, color & drag magnifier)',
-            '增强 HWP/HWPX 与 Word (DOCX) 直接编辑（加粗、斜体、下划线、字号、颜色与拖动放大镜）',
-            'HWP/HWPX・Word (DOCX) 直接編集を強化（太字・斜体・下線・文字サイズ・色・拡大ルーペ）'),
-        _tr('PDF 확대 시 고해상도 선명 렌더링 및 파일 열기·닫기 부드러운 전환 적용',
-            'Added sharp high-res PDF zoom rendering and smoother file open/close transitions',
-            '优化 PDF 放大高分辨率清晰渲染与文件开关平滑过渡动画',
-            'PDF拡大時の高解像度レンダリングとファイル開閉の滑らかな遷移を適用'),
-        _tr('문서 스캔 모노크롬 아이콘 리뉴얼 및 촬영 화면 플래시 버튼 위치 개선',
-            'Refreshed document scanner icons and moved the flash button next to the shutter',
-            '焕新文档扫描单色图标并将闪光灯按钮移至快门右侧',
-            'スキャン画面のモノクロアイコン刷新とフラッシュボタン配置を改善'),
-        _tr('EPUB 도구 모음 챕터 이동·글자 크기 조절 추가 및 편집·설정창 사용성 개선',
-            'Added EPUB chapter & font size controls in toolbar and improved overall stability',
-            '在 EPUB 工具栏新增章节切换与字号调节，并优化整体稳定性',
-            'EPUBツールバーにチャプター移動・文字サイズ調整を追加し操作性を改善'),
+        _tr('스크롤·슬라이드 모드 바깥 여백과 배경색을 통일하고, 상단바 이동에 맞춰 페이지가 함께 움직이도록 개선',
+            'Unified outer margins and background colors across scroll/slide modes, with pages moving smoothly alongside the top bar',
+            '统一滚动与滑动模式的外边距和背景色，并使页面随顶部栏平滑联动',
+            'スクロール・スライドモードの外余白と背景色を統一し、上部バーに合わせてページが連動するよう改善'),
+        _tr('메모 도구에 모든 메모 숨기기 기능을 추가하고, 워드 스크롤 편집 후 사진 표시 및 줌 아웃 버벅임을 수정',
+            'Added Hide All Memos to memo tools and fixed Word scroll-mode image display & pinch-zoom stutter after editing',
+            '在笔记工具中新增隐藏所有笔记功能，并修复 Word 滚动模式编辑后图片显示与缩放卡顿问题',
+            'メモツールにすべてのメモを隠す機能を追加し、Wordスクロール編集後の画像表示とズームのカクつきを修正'),
+        _tr('도구 설정에 메모·편집 도구 순서 변경과 4단 미리보기를 추가하고, 상단바 단추를 개수 제한 없이 슬라이드할 수 있게 개선',
+            'Added memo/edit tool reordering with 4-bar preview in Tool Settings and unlimited horizontal-scrolling top bar buttons',
+            '在工具设置中新增笔记与编辑工具排序及四栏预览，并支持顶部栏按钮无限添加与横向滑动',
+            'ツール設定にメモ・編集ツールの並べ替えと4段プレビューを追加し、上部バーのボタンを無制限でスライド可能に改善'),
+        _tr('설정창 하위 메뉴를 인라인 펼침 방식으로 개편하고, 모든 알림창을 상단 단일 안내로 통일',
+            'Redesigned settings submenus with inline top-scroll expansion and unified all alerts into a single top banner',
+            '将设置子菜单改版为顶部联动内联展开样式，并将所有提示统一为顶部单条通知',
+            '設定のサブメニューを上端連動のインライン展開に変更し、すべての通知を上部の単一バナーに統一'),
       ];
       await showCenterDialog<void>(
         context: context,
@@ -1237,11 +1237,12 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
               Text(_tr('업데이트 내역', "What's New", '更新内容', 'アップデート内容'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             ],
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final item in notes)
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final item in notes)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
@@ -1252,7 +1253,8 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                     ],
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
           actions: [
             FilledButton(
