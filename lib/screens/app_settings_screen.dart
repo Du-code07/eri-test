@@ -131,10 +131,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   // 인라인 펼침 상태 (스타일 · 테마 · 언어 · 관리 · 파일 표시 방식)
   String? _expandedSection;
+  String? _instantCloseSection;
   bool _sectionBodyOpen = false;
   String? _expandedManageSub; // 'refresh' | 'quality' | 'cache'
+  String? _instantCloseManageSub;
   bool _manageSubBodyOpen = false;
   String? _expandedCacheSub; // 'days' | 'mb'
+  String? _instantCloseCacheSub;
   bool _cacheSubBodyOpen = false;
   Timer? _scrollTimer;
   Timer? _unfoldTimer;
@@ -188,9 +191,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   void _toggleSection(String key) {
     _unfoldTimer?.cancel();
     final bool opening = _expandedSection != key;
-    final String? closingKey = opening ? null : key;
+    final String? prev = _expandedSection;
     if (opening) {
       setState(() {
+        // 다른 버튼이 열려 있을 때 연속으로 누르면 이전 버튼은 즉시 접어 레이아웃 밀림·가려짐 방지
+        _instantCloseSection = prev;
+        _instantCloseManageSub = null;
+        _instantCloseCacheSub = null;
         _expandedSection = key;
         _sectionBodyOpen = true;
         _expandedManageSub = null;
@@ -200,8 +207,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       });
       if (key == 'manage') _measureCache();
       _scrollKeyToTop(_sectionKeys[key]);
-    } else if (closingKey != null) {
+    } else if (prev != null) {
       setState(() {
+        _instantCloseSection = null;
+        _instantCloseManageSub = null;
+        _instantCloseCacheSub = null;
         _expandedSection = null;
         _sectionBodyOpen = false;
         _expandedManageSub = null;
@@ -209,15 +219,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
-      _scrollKeyToTop(_sectionKeys[closingKey]);
+      _scrollKeyToTop(_sectionKeys[prev]);
     }
   }
 
   void _toggleManageSub(String subKey) {
     _unfoldTimer?.cancel();
     final bool opening = _expandedManageSub != subKey;
+    final String? prev = _expandedManageSub;
     if (opening) {
       setState(() {
+        _instantCloseSection = null;
+        _instantCloseManageSub = prev;
+        _instantCloseCacheSub = null;
         _expandedManageSub = subKey;
         _manageSubBodyOpen = true;
         _expandedCacheSub = null;
@@ -227,6 +241,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       _scrollKeyToTop(_subKeys[subKey]);
     } else {
       setState(() {
+        _instantCloseManageSub = null;
+        _instantCloseCacheSub = null;
         _expandedManageSub = null;
         _manageSubBodyOpen = false;
         _expandedCacheSub = null;
@@ -239,14 +255,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   void _toggleCacheSub(String subKey) {
     _unfoldTimer?.cancel();
     final bool opening = _expandedCacheSub != subKey;
+    final String? prev = _expandedCacheSub;
     if (opening) {
       setState(() {
+        _instantCloseSection = null;
+        _instantCloseManageSub = null;
+        _instantCloseCacheSub = prev;
         _expandedCacheSub = subKey;
         _cacheSubBodyOpen = true;
       });
       _scrollKeyToTop(_subKeys[subKey]);
     } else {
       setState(() {
+        _instantCloseCacheSub = null;
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
@@ -259,6 +280,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final String? prev = _expandedSection;
     if (prev == null) return;
     setState(() {
+      _instantCloseSection = null;
+      _instantCloseManageSub = null;
+      _instantCloseCacheSub = null;
       _expandedSection = null;
       _sectionBodyOpen = false;
       _expandedManageSub = null;
@@ -432,6 +456,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   /// 관리 하위 중첩 펼침 항목 (컴팩트 파일 카드 모양 + 하위 항목은 아이콘 오른쪽으로 들여쓰기)
   Widget _nestedExpandRow({
     GlobalKey? itemKey,
+    bool instantClose = false,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -478,7 +503,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           ),
         ),
         AnimatedSize(
-          duration: Anim.ms(300),
+          duration: instantClose ? Duration.zero : Anim.ms(300),
           curve: Curves.easeOutQuart,
           alignment: Alignment.topCenter,
           child: (expanded && bodyOpen)
@@ -590,6 +615,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         // 1. 주사율 조절 (중첩 인라인 펼침)
         _nestedExpandRow(
           itemKey: _subKeys['refresh'],
+          instantClose: _instantCloseManageSub == 'refresh',
           icon: _refreshRateIcon(rr),
           title: _t('주사율 조절', 'Refresh Rate', '刷新率调节', 'リフレッシュレート'),
           subtitle: _t('주사율이 낮을수록 배터리 소모량이 줄어요', 'Lower refresh rate reduces battery usage', '刷新率越低，耗电量越少', 'リフレッシュレートが低いほど電池消費が減ります'),
@@ -622,6 +648,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         // 2. 문서 렌더링 화질 (중첩 인라인 펼침)
         _nestedExpandRow(
           itemKey: _subKeys['quality'],
+          instantClose: _instantCloseManageSub == 'quality',
           icon: _renderQualityIcon(rq),
           title: _t('문서 렌더링 화질', 'Document Render Quality', '文档渲染画质', '文書レンダリング画質'),
           subtitle: _t('화질을 낮추면 배터리와 메모리 사용이 줄어요', 'Lower quality uses less battery and memory', '降低画质可减少耗电和内存占用', '画質を下げると電池とメモリ消費を抑えます'),
@@ -687,6 +714,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         // 6. 임시 캐시 설정 (중첩 인라인 펼침 + 보관 기한·최대 용량 한도 인라인)
         _nestedExpandRow(
           itemKey: _subKeys['cache'],
+          instantClose: _instantCloseManageSub == 'cache',
           icon: Icons.cleaning_services_outlined,
           title: _t('임시 캐시 설정', 'Temporary Cache', '临时缓存设置', '一時キャッシュ設定'),
           subtitle: _t(
@@ -704,6 +732,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             children: [
               _nestedExpandRow(
                 itemKey: _subKeys['days'],
+                instantClose: _instantCloseCacheSub == 'days',
                 icon: Icons.schedule_outlined,
                 title: _t('보관 기한', 'Retention Period', '保留期限', '保存期間'),
                 subtitle: _cacheDaysLabel(days),
@@ -735,6 +764,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
               _nestedExpandRow(
                 itemKey: _subKeys['mb'],
+                instantClose: _instantCloseCacheSub == 'mb',
                 icon: Icons.storage_outlined,
                 title: _t('최대 용량 한도', 'Maximum Size Limit', '最大容量上限', '最大容量上限'),
                 subtitle: _cacheMbLabel(mb),
@@ -1144,7 +1174,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             ? _fileCard(margin: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: headerTile)
             : headerTile,
         AnimatedSize(
-          duration: Anim.ms(320),
+          duration: (_instantCloseSection == sectionKey) ? Duration.zero : Anim.ms(320),
           curve: Curves.easeOutQuart,
           alignment: Alignment.topCenter,
           child: (expanded && _sectionBodyOpen)
@@ -1207,7 +1237,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           child: ListView(
             controller: _scrollCtrl,
             physics: widget.scrollPhysics,
-            padding: EdgeInsets.only(bottom: anyExpanded ? MediaQuery.sizeOf(context).height * 0.55 : 0),
+            padding: EdgeInsets.zero,
             children: [
                 _section(_t('일반', 'General', '通用', '一般')),
                 // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
