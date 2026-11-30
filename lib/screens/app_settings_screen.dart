@@ -131,9 +131,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   // 인라인 펼침 상태 (스타일 · 테마 · 언어 · 관리 · 파일 표시 방식)
   String? _expandedSection;
+  bool _sectionBodyOpen = false;
   String? _expandedManageSub; // 'refresh' | 'quality' | 'cache'
+  bool _manageSubBodyOpen = false;
   String? _expandedCacheSub; // 'days' | 'mb'
+  bool _cacheSubBodyOpen = false;
   Timer? _scrollTimer;
+  Timer? _unfoldTimer;
   ScrollController? _ownScrollCtrl;
   final Map<String, GlobalKey> _sectionKeys = {
     'style': GlobalKey(),
@@ -142,68 +146,144 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     'manage': GlobalKey(),
     'viewMode': GlobalKey(),
   };
+  final Map<String, GlobalKey> _subKeys = {
+    'refresh': GlobalKey(),
+    'quality': GlobalKey(),
+    'cache': GlobalKey(),
+    'days': GlobalKey(),
+    'mb': GlobalKey(),
+  };
 
   ScrollController get _scrollCtrl => widget.scrollController ?? (_ownScrollCtrl ??= ScrollController());
 
   @override
   void dispose() {
     _scrollTimer?.cancel();
+    _unfoldTimer?.cancel();
     _ownScrollCtrl?.dispose();
     super.dispose();
   }
 
-  /// 펼칠 때는 설정창 가운데(alignment 0.5)로, 닫을 때는 해당 버튼이 '설정' 문구 바로 밑(alignment 0.0)으로 스크롤
-  void _scrollSection(String key, {required bool center}) {
+  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래, alignment 0.0)으로 오도록 스크롤
+  void _scrollKeyToTop(GlobalKey? key, {bool reconfirm = true}) {
     _scrollTimer?.cancel();
     void run() {
       if (!mounted) return;
-      final ctx = _sectionKeys[key]?.currentContext;
+      final ctx = key?.currentContext;
       if (ctx == null) return;
-      double align = center ? 0.5 : 0.0;
-      if (center) {
-        final box = ctx.findRenderObject();
-        final double vp = _scrollCtrl.hasClients ? _scrollCtrl.position.viewportDimension : 0;
-        if (box is RenderBox && box.hasSize && vp > 0 && box.size.height > vp * 0.85) {
-          align = 0.08;
-        }
-      }
       Scrollable.ensureVisible(
         ctx,
-        alignment: align,
-        duration: Anim.ms(260),
+        alignment: 0.0,
+        duration: Anim.ms(220),
         curve: Curves.easeOutCubic,
       );
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => run());
-    _scrollTimer = Timer(Anim.ms(230), run);
+    if (reconfirm) {
+      _scrollTimer = Timer(Anim.ms(280), run);
+    }
   }
 
   void _toggleSection(String key) {
+    _unfoldTimer?.cancel();
     final bool opening = _expandedSection != key;
     final String? closingKey = opening ? null : key;
-    setState(() {
-      _expandedSection = opening ? key : null;
-      _expandedManageSub = null;
-      _expandedCacheSub = null;
-    });
     if (opening) {
+      setState(() {
+        _expandedSection = key;
+        _sectionBodyOpen = false;
+        _expandedManageSub = null;
+        _manageSubBodyOpen = false;
+        _expandedCacheSub = null;
+        _cacheSubBodyOpen = false;
+      });
       if (key == 'manage') _measureCache();
-      _scrollSection(key, center: true);
+      // 1) 먼저 상위 버튼을 설정창 가장 상단으로 이동
+      _scrollKeyToTop(_sectionKeys[key], reconfirm: false);
+      // 2) 이동 직후 아래에 하위 버튼들이 펼쳐짐
+      _unfoldTimer = Timer(Anim.ms(150), () {
+        if (!mounted || _expandedSection != key) return;
+        setState(() => _sectionBodyOpen = true);
+        _scrollKeyToTop(_sectionKeys[key]);
+      });
     } else if (closingKey != null) {
-      _scrollSection(closingKey, center: false);
+      setState(() {
+        _expandedSection = null;
+        _sectionBodyOpen = false;
+        _expandedManageSub = null;
+        _manageSubBodyOpen = false;
+        _expandedCacheSub = null;
+        _cacheSubBodyOpen = false;
+      });
+      _scrollKeyToTop(_sectionKeys[closingKey]);
+    }
+  }
+
+  void _toggleManageSub(String subKey) {
+    _unfoldTimer?.cancel();
+    final bool opening = _expandedManageSub != subKey;
+    if (opening) {
+      setState(() {
+        _expandedManageSub = subKey;
+        _manageSubBodyOpen = false;
+        _expandedCacheSub = null;
+        _cacheSubBodyOpen = false;
+      });
+      if (subKey == 'cache') _measureCache();
+      _scrollKeyToTop(_subKeys[subKey], reconfirm: false);
+      _unfoldTimer = Timer(Anim.ms(150), () {
+        if (!mounted || _expandedManageSub != subKey) return;
+        setState(() => _manageSubBodyOpen = true);
+        _scrollKeyToTop(_subKeys[subKey]);
+      });
+    } else {
+      setState(() {
+        _expandedManageSub = null;
+        _manageSubBodyOpen = false;
+        _expandedCacheSub = null;
+        _cacheSubBodyOpen = false;
+      });
+      _scrollKeyToTop(_sectionKeys['manage']);
+    }
+  }
+
+  void _toggleCacheSub(String subKey) {
+    _unfoldTimer?.cancel();
+    final bool opening = _expandedCacheSub != subKey;
+    if (opening) {
+      setState(() {
+        _expandedCacheSub = subKey;
+        _cacheSubBodyOpen = false;
+      });
+      _scrollKeyToTop(_subKeys[subKey], reconfirm: false);
+      _unfoldTimer = Timer(Anim.ms(150), () {
+        if (!mounted || _expandedCacheSub != subKey) return;
+        setState(() => _cacheSubBodyOpen = true);
+        _scrollKeyToTop(_subKeys[subKey]);
+      });
+    } else {
+      setState(() {
+        _expandedCacheSub = null;
+        _cacheSubBodyOpen = false;
+      });
+      _scrollKeyToTop(_subKeys['cache']);
     }
   }
 
   void _closeExpanded() {
+    _unfoldTimer?.cancel();
     final String? prev = _expandedSection;
     if (prev == null) return;
     setState(() {
       _expandedSection = null;
+      _sectionBodyOpen = false;
       _expandedManageSub = null;
+      _manageSubBodyOpen = false;
       _expandedCacheSub = null;
+      _cacheSubBodyOpen = false;
     });
-    _scrollSection(prev, center: false);
+    _scrollKeyToTop(_sectionKeys[prev]);
   }
 
   String _styleLabel(String style) =>
@@ -368,15 +448,18 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   /// 관리 하위 중첩 펼침 항목 (컴팩트 파일 카드 모양 + 하위 항목은 아이콘 오른쪽으로 들여쓰기)
   Widget _nestedExpandRow({
+    GlobalKey? itemKey,
     required IconData icon,
     required String title,
     required String subtitle,
     required bool expanded,
+    required bool bodyOpen,
     required VoidCallback onToggle,
     required Widget child,
   }) {
     final cs = Theme.of(context).colorScheme;
     return Column(
+      key: itemKey,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -414,7 +497,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           duration: Anim.ms(220),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: expanded
+          child: (expanded && bodyOpen)
               ? Padding(
                   padding: const EdgeInsets.only(left: 28, bottom: 2),
                   child: child,
@@ -516,17 +599,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       children: [
         // 1. 주사율 조절 (중첩 인라인 펼침)
         _nestedExpandRow(
+          itemKey: _subKeys['refresh'],
           icon: _refreshRateIcon(rr),
           title: _t('주사율 조절', 'Refresh Rate', '刷新率调节', 'リフレッシュレート'),
           subtitle: _t('주사율이 낮을수록 배터리 소모량이 줄어요', 'Lower refresh rate reduces battery usage', '刷新率越低，耗电量越少', 'リフレッシュレートが低いほど電池消費が減ります'),
           expanded: _expandedManageSub == 'refresh',
-          onToggle: () {
-            setState(() {
-              _expandedManageSub = _expandedManageSub == 'refresh' ? null : 'refresh';
-              _expandedCacheSub = null;
-            });
-            _scrollSection('manage', center: true);
-          },
+          bodyOpen: _manageSubBodyOpen,
+          onToggle: () => _toggleManageSub('refresh'),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -538,7 +617,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   selected: rr == mode,
                   onTap: () async {
                     await StorageService.setRefreshRateMode(mode);
-                    if (mounted) setState(() => _expandedManageSub = null);
+                    if (mounted) {
+                      setState(() {
+                        _expandedManageSub = null;
+                        _manageSubBodyOpen = false;
+                      });
+                      _scrollKeyToTop(_sectionKeys['manage']);
+                    }
                   },
                 ),
             ],
@@ -546,17 +631,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         ),
         // 2. 문서 렌더링 화질 (중첩 인라인 펼침)
         _nestedExpandRow(
+          itemKey: _subKeys['quality'],
           icon: _renderQualityIcon(rq),
           title: _t('문서 렌더링 화질', 'Document Render Quality', '文档渲染画质', '文書レンダリング画質'),
           subtitle: _t('화질을 낮추면 배터리와 메모리 사용이 줄어요', 'Lower quality uses less battery and memory', '降低画质可减少耗电和内存占用', '画質を下げると電池とメモリ消費を抑えます'),
           expanded: _expandedManageSub == 'quality',
-          onToggle: () {
-            setState(() {
-              _expandedManageSub = _expandedManageSub == 'quality' ? null : 'quality';
-              _expandedCacheSub = null;
-            });
-            _scrollSection('manage', center: true);
-          },
+          bodyOpen: _manageSubBodyOpen,
+          onToggle: () => _toggleManageSub('quality'),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -568,7 +649,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   selected: rq == q,
                   onTap: () async {
                     await StorageService.setRenderQuality(q);
-                    if (mounted) setState(() => _expandedManageSub = null);
+                    if (mounted) {
+                      setState(() {
+                        _expandedManageSub = null;
+                        _manageSubBodyOpen = false;
+                      });
+                      _scrollKeyToTop(_sectionKeys['manage']);
+                    }
                   },
                 ),
             ],
@@ -609,6 +696,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         ),
         // 6. 임시 캐시 설정 (중첩 인라인 펼침 + 보관 기한·최대 용량 한도 인라인)
         _nestedExpandRow(
+          itemKey: _subKeys['cache'],
           icon: Icons.cleaning_services_outlined,
           title: _t('임시 캐시 설정', 'Temporary Cache', '临时缓存设置', '一時キャッシュ設定'),
           subtitle: _t(
@@ -618,28 +706,20 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             '保存 ${_cacheDaysLabel(days)} · 上限 ${_cacheMbLabel(mb)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
           ),
           expanded: _expandedManageSub == 'cache',
-          onToggle: () {
-            final opening = _expandedManageSub != 'cache';
-            setState(() {
-              _expandedManageSub = opening ? 'cache' : null;
-              _expandedCacheSub = null;
-            });
-            if (opening) _measureCache();
-            _scrollSection('manage', center: true);
-          },
+          bodyOpen: _manageSubBodyOpen,
+          onToggle: () => _toggleManageSub('cache'),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _nestedExpandRow(
+                itemKey: _subKeys['days'],
                 icon: Icons.schedule_outlined,
                 title: _t('보관 기한', 'Retention Period', '保留期限', '保存期間'),
                 subtitle: _cacheDaysLabel(days),
                 expanded: _expandedCacheSub == 'days',
-                onToggle: () {
-                  setState(() => _expandedCacheSub = _expandedCacheSub == 'days' ? null : 'days');
-                  _scrollSection('manage', center: true);
-                },
+                bodyOpen: _cacheSubBodyOpen,
+                onToggle: () => _toggleCacheSub('days'),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -651,21 +731,26 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         onTap: () async {
                           await StorageService.setCacheMaxDays(d);
                           await _measureCache();
-                          if (mounted) setState(() => _expandedCacheSub = null);
+                          if (mounted) {
+                            setState(() {
+                              _expandedCacheSub = null;
+                              _cacheSubBodyOpen = false;
+                            });
+                            _scrollKeyToTop(_subKeys['cache']);
+                          }
                         },
                       ),
                   ],
                 ),
               ),
               _nestedExpandRow(
+                itemKey: _subKeys['mb'],
                 icon: Icons.storage_outlined,
                 title: _t('최대 용량 한도', 'Maximum Size Limit', '最大容量上限', '最大容量上限'),
                 subtitle: _cacheMbLabel(mb),
                 expanded: _expandedCacheSub == 'mb',
-                onToggle: () {
-                  setState(() => _expandedCacheSub = _expandedCacheSub == 'mb' ? null : 'mb');
-                  _scrollSection('manage', center: true);
-                },
+                bodyOpen: _cacheSubBodyOpen,
+                onToggle: () => _toggleCacheSub('mb'),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -677,7 +762,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         onTap: () async {
                           await StorageService.setCacheMaxMb(m);
                           await _measureCache();
-                          if (mounted) setState(() => _expandedCacheSub = null);
+                          if (mounted) {
+                            setState(() {
+                              _expandedCacheSub = null;
+                              _cacheSubBodyOpen = false;
+                            });
+                            _scrollKeyToTop(_subKeys['cache']);
+                          }
                         },
                       ),
                   ],
@@ -978,16 +1069,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
-  /// 펼쳐진 동안 나머지 항목은 배경색을 중복 덧칠하지 않고 투명 배경 + 콘텐츠만 흐리게 처리해
-  /// 설정창 전체(상단 헤더·여백·다른 항목)가 하나의 균일한 어두운 배경색으로 통일됨.
-  Widget _dimWrap(Widget child) {
-    if (_expandedSection == null) return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _closeExpanded,
-      child: Opacity(opacity: 0.42, child: IgnorePointer(child: child)),
-    );
-  }
+  /// 설정창은 어두워지지 않고 원래 밝기 그대로 유지
+  Widget _dimWrap(Widget child) => child;
 
   Widget _section(String text) {
     return _dimWrap(
@@ -1035,7 +1118,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   }) {
     final cs = Theme.of(context).colorScheme;
     final bool expanded = _expandedSection == sectionKey;
-    final bool otherExpanded = _expandedSection != null && !expanded;
 
     final Widget headerTile = ListTile(
       shape: expanded ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
@@ -1052,10 +1134,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       onTap: () => _toggleSection(sectionKey),
     );
 
-    if (otherExpanded) {
-      return KeyedSubtree(key: _sectionKeys[sectionKey], child: _dimWrap(headerTile));
-    }
-
     return Column(
       key: _sectionKeys[sectionKey],
       mainAxisSize: MainAxisSize.min,
@@ -1068,7 +1146,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           duration: Anim.ms(240),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: expanded
+          child: (expanded && _sectionBodyOpen)
               ? Padding(
                   // 상위 버튼 아이콘(14 + 16 + 23 = 53px)보다 오른쪽에 하위 카드 배치
                   padding: const EdgeInsets.fromLTRB(56, 8, 14, 4),
@@ -1083,17 +1161,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     final bool anyExpanded = _expandedSection != null;
-    final Color scrim = Colors.black.withValues(alpha: dark ? 0.45 : 0.24);
-    final Color baseSurface = Theme.of(context).scaffoldBackgroundColor;
-    final Color effectiveBg = anyExpanded ? Color.alphaBlend(scrim, baseSurface) : baseSurface;
 
-    final Widget headerContent = widget.asSheet
-        ? Material(
-            color: anyExpanded ? effectiveBg : (Theme.of(context).appBarTheme.backgroundColor ?? cs.surface),
-            child: Opacity(
-              opacity: anyExpanded ? 0.42 : 1.0,
+    final PreferredSizeWidget appBar = widget.asSheet
+        ? PreferredSize(
+            preferredSize: const Size.fromHeight(10 + 4 + 22 + 48),
+            child: Material(
+              color: Theme.of(context).appBarTheme.backgroundColor ?? cs.surface,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1112,25 +1186,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
           )
-        : AppBar(
-            backgroundColor: anyExpanded ? effectiveBg : null,
-            surfaceTintColor: anyExpanded ? Colors.transparent : null,
-            title: Opacity(
-              opacity: anyExpanded ? 0.42 : 1.0,
-              child: Text(_t('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800)),
-            ),
-          );
-
-    final PreferredSizeWidget appBar = PreferredSize(
-      preferredSize: Size.fromHeight(widget.asSheet ? (10 + 4 + 22 + 48) : kToolbarHeight),
-      child: anyExpanded
-          ? GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _closeExpanded,
-              child: IgnorePointer(child: headerContent),
-            )
-          : headerContent,
-    );
+        : AppBar(title: Text(_t('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800)));
 
     return PopScope(
       canPop: !anyExpanded,
@@ -1138,23 +1194,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         if (!didPop && anyExpanded) _closeExpanded();
       },
       child: Scaffold(
-        backgroundColor: effectiveBg,
         appBar: appBar,
-        body: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: anyExpanded ? _closeExpanded : null,
-          child: SafeArea(
-            top: !widget.asSheet,
-            child: ListView(
-              controller: _scrollCtrl,
-              physics: widget.scrollPhysics,
-              padding: EdgeInsets.only(bottom: anyExpanded ? 180 : 16),
-              children: [
-                _dimWrap(AnimatedContainer(
-                  duration: Anim.ms(220),
-                  curve: Curves.easeOutCubic,
-                  height: anyExpanded ? 140 : 0,
-                )),
+        body: SafeArea(
+          top: !widget.asSheet,
+          child: ListView(
+            controller: _scrollCtrl,
+            physics: widget.scrollPhysics,
+            padding: EdgeInsets.only(bottom: anyExpanded ? MediaQuery.sizeOf(context).height * 0.48 : 16),
+            children: [
                 _section(_t('일반', 'General', '通用', '一般')),
                 // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
                 _expandableItem(
@@ -1180,6 +1227,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   subtitle: languageOptionLabel(_langSetting),
                   bodyBuilder: _buildLanguageContent,
                 ),
+                // 관리: 모노크롬 케어 방패 아이콘 (+ 관리 하위창 인라인 펼침)
+                _expandableItem(
+                  sectionKey: 'manage',
+                  icon: Icons.shield_outlined,
+                  leading: CareShieldIcon(size: 23, color: cs.onSurface),
+                  title: _t('관리', 'Manage', '管理', '管理'),
+                  subtitle: _t('주사율·화질·절전·애니메이션·캐시 관리', 'Refresh rate, quality, power saving, animations & cache', '刷新率·画质·省电·动画·缓存管理', 'リフレッシュレート・画質・省電力・アニメ・キャッシュ'),
+                  bodyBuilder: _buildManageContent,
+                ),
                 // 잠금: 기존 자물쇠에서 안쪽 동그라미만 뺀 아이콘
                 _item(
                   icon: Icons.lock_outline,
@@ -1190,15 +1246,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     await Navigator.of(context).push(PushAsideRoute(builder: (_) => PrivacyLockScreen(t: _t)));
                     if (mounted) setState(() {});
                   },
-                ),
-                // 관리: 배터리 안 절전 나뭇잎 아이콘 (+ 관리 하위창도 인라인 펼침)
-                _expandableItem(
-                  sectionKey: 'manage',
-                  icon: Icons.battery_saver_outlined,
-                  leading: BatteryLeafIcon(size: 23, color: cs.onSurface),
-                  title: _t('관리', 'Manage', '管理', '管理'),
-                  subtitle: _t('주사율·화질·절전·애니메이션·캐시 관리', 'Refresh rate, quality, power saving, animations & cache', '刷新率·画质·省电·动画·缓存管理', 'リフレッシュレート・画質・省電力・アニメ・キャッシュ'),
-                  bodyBuilder: _buildManageContent,
                 ),
                 // 파일: 파일 목록·여는 방식에 관한 설정
                 _section(_t('파일', 'Files', '文件', 'ファイル')),
@@ -1332,8 +1379,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -1459,6 +1505,54 @@ class _LockWithoutDot extends StatelessWidget {
 }
 
 /// 관리(성능 및 배터리) 아이콘: 배터리 윤곽 안에 주사율 60Hz 절전 아이콘(Icons.eco_outlined)을 그대로 배치
+/// 관리(케어 방패) 모노크롬 아이콘: 24×24 그리드 · 1.85px 라운드 스트로크 방패 + 중앙 체크
+class CareShieldIcon extends StatelessWidget {
+  const CareShieldIcon({super.key, required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(width: size, height: size, child: CustomPaint(painter: _CareShieldPainter(color)));
+}
+
+class _CareShieldPainter extends CustomPainter {
+  const _CareShieldPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double s = size.width / 24.0;
+    final Paint stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.85 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // 둥근 모서리 케어 방패 윤곽
+    final Path shield = Path()
+      ..moveTo(12.0 * s, 2.5 * s)
+      ..lineTo(19.2 * s, 5.4 * s)
+      ..lineTo(19.2 * s, 11.4 * s)
+      ..cubicTo(19.2 * s, 16.0 * s, 16.1 * s, 19.6 * s, 12.0 * s, 21.3 * s)
+      ..cubicTo(7.9 * s, 19.6 * s, 4.8 * s, 16.0 * s, 4.8 * s, 11.4 * s)
+      ..lineTo(4.8 * s, 5.4 * s)
+      ..close();
+    canvas.drawPath(shield, stroke);
+
+    // 방패 안쪽 체크 마크
+    final Path check = Path()
+      ..moveTo(8.6 * s, 12.1 * s)
+      ..lineTo(11.0 * s, 14.5 * s)
+      ..lineTo(15.6 * s, 9.7 * s);
+    canvas.drawPath(check, stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CareShieldPainter old) => old.color != color;
+}
+
 class BatteryLeafIcon extends StatelessWidget {
   const BatteryLeafIcon({super.key, required this.size, required this.color});
   final double size;
