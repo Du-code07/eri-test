@@ -230,7 +230,7 @@ Widget viewerPanel(
             builder: (c) => Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [ViewerSheetPull.grip(c, const SheetGrip(below: 4)), Flexible(child: ViewerSheetPull.body(c, child))],
+              children: [ViewerSheetPull.grip(c, const Padding(padding: EdgeInsets.only(bottom: 4), child: SheetGrip(below: 6))), Flexible(child: ViewerSheetPull.body(c, child))],
             ),
           ),
         ),

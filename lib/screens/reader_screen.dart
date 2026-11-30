@@ -4464,7 +4464,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     // 도구 모음 설정: 맨 끝에 고정
     final QuickToolItem pinned = QuickToolItem(
       icon: const Icon(Icons.tune, color: Colors.white, size: 18),
-      tooltip: _tr('도구 모음 설정', 'Toolbar Settings', '工具栏设置', 'ツールバー設定'),
+      tooltip: _tr('도구 설정', 'Tool Settings', '工具设置', 'ツール設定'),
       onTap: _showViewerSettingsSheet,
     );
     final Widget bar = HoldToMove(
@@ -4674,7 +4674,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         QuickToolItem(
           id: 'edit',
           icon: Icon(Icons.edit_note_rounded, color: _isHwpEditMode ? AppColors.signature : Colors.white, size: 20),
-          tooltip: _tr('문서 편집', 'Edit Document', '编辑文档', '文書編集'),
+          tooltip: _tr('편집', 'Edit', '编辑', '編集'),
           onTap: _toggleHwpEditMode,
           closeAfterTap: true,
         ),
@@ -5890,7 +5890,7 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                                   ),
                                 ),
                               ),
-                              ...actionButtons,
+                              topBarActionStrip(actionButtons),
                             ],
                           );
                         },

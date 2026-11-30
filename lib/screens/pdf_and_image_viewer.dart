@@ -2673,7 +2673,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     // 도구 모음 설정: 맨 끝에 고정
     final QuickToolItem pinned = QuickToolItem(
       icon: const Icon(Icons.tune, color: Colors.white, size: 18),
-      tooltip: _tr('도구 모음 설정', 'Toolbar Settings', '工具栏设置', 'ツールバー設定'),
+      tooltip: _tr('도구 설정', 'Tool Settings', '工具设置', 'ツール設定'),
       onTap: _showViewerSettingsSheet,
     );
     final Widget bar = HoldToMove(
@@ -3128,7 +3128,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                                 ),
                               ),
                             ),
-                            ...actionButtons,
+                            topBarActionStrip(actionButtons),
                           ],
                         );
                       },

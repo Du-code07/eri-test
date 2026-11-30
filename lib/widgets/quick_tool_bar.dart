@@ -213,3 +213,20 @@ Widget topBarButton(QuickToolItem it, {EdgeInsetsGeometry? padding, BoxConstrain
         onPressed: it.enabled ? () => it.run(btnCtx) : null,
       ),
     );
+
+
+/// 상단바 오른쪽 단추 줄: 개수는 제한 없이 넣고, 최대 [visibleCount](5)개 폭만 보여 주며 나머지는 가로 슬라이드
+Widget topBarActionStrip(List<Widget> buttons, {double slotWidth = 38.0, int visibleCount = 5}) {
+  if (buttons.isEmpty) return const SizedBox.shrink();
+  if (buttons.length <= visibleCount) {
+    return Row(mainAxisSize: MainAxisSize.min, children: buttons);
+  }
+  return ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: slotWidth * visibleCount),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const ClampingScrollPhysics(),
+      child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+    ),
+  );
+}

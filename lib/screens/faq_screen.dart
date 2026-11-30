@@ -62,7 +62,7 @@ class FaqScreen extends StatelessWidget {
       ),
       (
         t('각종 막대의 위치를 바꿀 수 있나요?', 'Can I change the position of the toolbars and bars?', '可以更改各种工具栏和条的位置吗？', '各種バーの位置は変えられますか？'),
-        t('와이드 메인화면 막대, 도구 모음 막대, 메모 도구 모음 막대, 페이지 막대, 스크롤 막대 모두 길게 누른 뒤 드래그해서 원하는 위치로 옮길 수 있어요',
+        t('와이드 메인화면 막대, 뷰어 도구 막대, 메모 뷰어 도구 막대, 페이지 막대, 스크롤 막대 모두 길게 누른 뒤 드래그해서 원하는 위치로 옮길 수 있어요',
             'You can long-press and drag the Wide main screen bar, Toolbar, Memo Toolbar, Page Bar, and Scroll Bar to move them to your preferred position',
             '宽屏主界面栏、工具栏、笔记工具栏、页面条和滚动条都可以长按后拖动到想要的位置',
             'ワイドメイン画面バー、ツールバー、メモツールバー、ページバー、スクロールバーはすべて長押ししてドラッグすると好きな位置へ動かせます'),

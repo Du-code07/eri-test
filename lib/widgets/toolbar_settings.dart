@@ -40,11 +40,30 @@ class ToolbarLayout {
   final List<String> edit;
   final Set<String> editHidden;
 
-  static const int maxTop = 5;
+  static const int visibleTopSlots = 5;
   static const String _key = 'toolbar_layout_v1';
 
-  static const List<String> defaultTop = ['find', 'slideshow', 'theme', 'toc'];
-  static const List<String> defaultBar = ['prevChapter', 'nextChapter', 'prev', 'next', 'rotate', 'display', 'trim', 'mode', 'direction', 'fontsize', 'memo', 'edit', 'bookmark'];
+  static const List<String> _legacyDefaultTop = ['find', 'slideshow', 'theme', 'toc'];
+  static const List<String> _legacyDefaultBar = ['prevChapter', 'nextChapter', 'prev', 'next', 'rotate', 'display', 'trim', 'mode', 'direction', 'fontsize', 'memo', 'edit', 'bookmark'];
+
+  static const List<String> defaultTop = ['memo', 'edit'];
+  static const List<String> defaultBar = [
+    'prevChapter',
+    'nextChapter',
+    'fontsize',
+    'slideshow',
+    'direction',
+    'prev',
+    'next',
+    'rotate',
+    'display',
+    'mode',
+    'trim',
+    'find',
+    'bookmark',
+    'toc',
+    'theme',
+  ];
   static const List<String> defaultMemo = ['finger', 'pen', 'hl', 'tape', 'eraser', 'hideAll', 'undo', 'redo'];
   static const List<String> defaultEdit = ['bold', 'italic', 'underline', 'size', 'color', 'undo', 'redo'];
 
@@ -102,6 +121,15 @@ class ToolbarLayout {
         if (!top.contains(id) && !bar.contains(id)) bar.add(id);
       }
       final hidden = {for (final e in (m['hidden'] as List? ?? const [])) if (known.contains(e)) e as String};
+      // 이전 기본값을 그대로 쓰던 사용자는 새 기본 배치로 자동 전환
+      if (hidden.isEmpty && _listEq(top, _legacyDefaultTop) && _listEq(bar, _legacyDefaultBar)) {
+        top
+          ..clear()
+          ..addAll(defaultTop);
+        bar
+          ..clear()
+          ..addAll(defaultBar);
+      }
 
       final knownMemo = defaultMemo.toSet();
       final List<String> memo = [];
@@ -155,11 +183,11 @@ class ToolbarLayout {
   List<QuickToolItem> pick(List<String> ids, Map<String, QuickToolItem> items) =>
       [for (final id in ids) if (!hidden.contains(id) && items[id] != null) items[id]!];
 
-  /// 상단바에 보일 것 (5개까지)
-  List<QuickToolItem> topFor(Map<String, QuickToolItem> items) => pick(top, items).take(maxTop).toList();
+  /// 상단바에 보일 것 (개수 제한 없음, 화면에서는 5개 폭을 보여 주고 나머지는 가로 슬라이드)
+  List<QuickToolItem> topFor(Map<String, QuickToolItem> items) => pick(top, items);
 
-  /// 도구 모음에 보일 것 (다른 파일에서 정한 배치라 상단바에 다 못 들어간 것은 도구 모음 앞쪽에)
-  List<QuickToolItem> barFor(Map<String, QuickToolItem> items) => [...pick(top, items).skip(maxTop), ...pick(bar, items)];
+  /// 뷰어 도구에 보일 것
+  List<QuickToolItem> barFor(Map<String, QuickToolItem> items) => pick(bar, items);
 
   /// 메모 도구 모음에 보일 것 (설정한 순서대로, 숨기지 않은 것만)
   List<Widget> memoFor(Map<String, Widget> items) =>
@@ -208,7 +236,7 @@ String toolbarCatalogLabel(String id, String Function(String ko, String en, Stri
       'direction' => tr('읽기 방향', 'Reading Direction', '阅读方向', '読む方向'),
       'fontsize' => tr('글자 크기', 'Font Size', '字体大小', '文字サイズ'),
       'memo' => tr('메모', 'Memo', '笔记', 'メモ'),
-      'edit' => tr('문서 편집', 'Edit Document', '编辑文档', '文書編集'),
+      'edit' => tr('편집', 'Edit', '编辑', '編集'),
       _ => tr('북마크', 'Bookmarks', '书签', 'ブックマーク'),
     };
 
@@ -414,8 +442,6 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
   String? _warn;
   Offset _grab = Offset.zero; // 잡은 줄 안에서 누른 자리 (앱 화면 크기를 바꿨을 때도 끄는 줄이 손가락 밑에 있게)
 
-  String get _maxTopText => widget.tr('상단바에는 아이콘을 5개까지 둘 수 있어요', 'The top bar can hold up to 5 icons', '顶部栏最多可放 5 个图标', '上部バーには最大5個まで置けます');
-
   /// 상단바에서 숨기지 않은 아이콘 수 (이 파일에서 안 쓰는 아이콘도 셈)
   int _visibleTop(ToolbarLayout l) => l.top.where((id) => !l.hidden.contains(id)).length;
 
@@ -453,10 +479,7 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
         edit: List.of(_l.edit),
         editHidden: Set.of(_l.editHidden),
       );
-      if (_visibleTop(next) > ToolbarLayout.maxTop) {
-        setState(() => _warn = _maxTopText);
-        return;
-      }
+
       _apply(next);
       return;
     }
@@ -501,10 +524,6 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
       case _ToolGroup.main:
         if (next.hidden.contains(id)) {
           next.hidden.remove(id);
-          if (next.top.contains(id) && _visibleTop(next) > ToolbarLayout.maxTop) {
-            setState(() => _warn = _maxTopText);
-            return;
-          }
         } else {
           next.hidden.add(id);
         }
@@ -676,9 +695,8 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
     final double gap = compact ? 4.0 : 5.0;
     final double iconSz = compact ? 15.5 : 17.0;
 
-    final List<String> shownTop = [for (final id in _l.top) if (!_l.hidden.contains(id)) id];
-    final List<String> topIds = shownTop.take(ToolbarLayout.maxTop).toList();
-    final List<String> barIds = [...shownTop.skip(ToolbarLayout.maxTop), for (final id in _l.bar) if (!_l.hidden.contains(id)) id];
+    final List<String> topIds = [for (final id in _l.top) if (!_l.hidden.contains(id)) id];
+    final List<String> barIds = [for (final id in _l.bar) if (!_l.hidden.contains(id)) id];
     final List<String> memoIds = [for (final id in _l.memo) if (!_l.memoHidden.contains(id)) id];
     final List<String> editIds = [for (final id in _l.edit) if (!_l.editHidden.contains(id)) id];
 
@@ -713,11 +731,18 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
                 Expanded(
                   child: Container(height: 6, margin: const EdgeInsets.only(right: 18), decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3))),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final id in topIds) SizedBox(width: compact ? 25 : 27, height: topH - 2, child: Center(child: mainIcon(id))),
-                  ],
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: (compact ? 25.0 : 27.0) * ToolbarLayout.visibleTopSlots),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final id in topIds) SizedBox(width: compact ? 25 : 27, height: topH - 2, child: Center(child: mainIcon(id))),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -763,9 +788,9 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
     final bool compactPreview = screen.height < 580;
 
     final List<_RowEntry> entries = [
-      _RowEntry.head(_topHead, tr('상단바', 'Top bar', '顶部栏', '上部バー'), trailing: '${_visibleTop(_l)} / ${ToolbarLayout.maxTop}'),
+      _RowEntry.head(_topHead, tr('상단바', 'Top bar', '顶部栏', '上部バー'), trailing: '${_visibleTop(_l)}'),
       for (final id in _l.top) _RowEntry.item(_ToolGroup.main, id),
-      _RowEntry.head(_barHead, tr('도구 모음', 'Toolbar', '工具栏', 'ツールバー')),
+      _RowEntry.head(_barHead, tr('뷰어 도구', 'Viewer Tools', '阅读器工具', 'ビューアーツール')),
       for (final id in _l.bar) _RowEntry.item(_ToolGroup.main, id),
       _RowEntry.head(_memoHead, tr('메모 도구', 'Memo Tools', '笔记工具', 'メモツール'), trailing: tr('메모 안에서만 이동', 'Memo only', '仅限笔记内', 'メモ内のみ')),
       for (final id in _l.memo) _RowEntry.item(_ToolGroup.memo, id),
@@ -790,13 +815,20 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 상단 제목·안내·미리보기 영역은 목록 스크롤 위치와 무관하게 언제든 아래로 끌어 창을 닫을 수 있음
+            ViewerSheetPull.grip(
+              context,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
             // 제목 + 초기화
             Padding(
               padding: const EdgeInsets.only(left: 18, right: 14),
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(tr('도구 모음 설정', 'Toolbar Settings', '工具栏设置', 'ツールバー設定'),
+                    child: Text(tr('도구 설정', 'Tool Settings', '工具设置', 'ツール設定'),
                         style: TextStyle(color: cs.onSurface, fontSize: 19, fontWeight: FontWeight.w800)),
                   ),
                   // 초기화: 아이콘 배치·숨김, 진행바 보이기, 옮긴 도구 모음·메모 도구 모음·진행바·스크롤 막대 자리 (기본값이면 비활성화)
@@ -851,6 +883,9 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
                 child: Text(_warn!, style: TextStyle(color: cs.error, fontSize: 12.5, fontWeight: FontWeight.w600)),
               ),
             const SizedBox(height: 4),
+                ],
+              ),
+            ),
             // 목록을 RepaintBoundary + ReorderableListView.builder로 분리해 고주사율(120Hz)에서도 부드럽게 스크롤
             Flexible(
               child: SizedBox(
