@@ -133,24 +133,77 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   String? _expandedSection;
   String? _expandedManageSub; // 'refresh' | 'quality' | 'cache'
   String? _expandedCacheSub; // 'days' | 'mb'
+  Timer? _scrollTimer;
+  ScrollController? _ownScrollCtrl;
+  final Map<String, GlobalKey> _sectionKeys = {
+    'style': GlobalKey(),
+    'theme': GlobalKey(),
+    'lang': GlobalKey(),
+    'manage': GlobalKey(),
+    'viewMode': GlobalKey(),
+  };
+
+  ScrollController get _scrollCtrl => widget.scrollController ?? (_ownScrollCtrl ??= ScrollController());
+
+  @override
+  void dispose() {
+    _scrollTimer?.cancel();
+    _ownScrollCtrl?.dispose();
+    super.dispose();
+  }
+
+  /// 펼칠 때는 설정창 가운데(alignment 0.5)로, 닫을 때는 해당 버튼이 '설정' 문구 바로 밑(alignment 0.0)으로 스크롤
+  void _scrollSection(String key, {required bool center}) {
+    _scrollTimer?.cancel();
+    void run() {
+      if (!mounted) return;
+      final ctx = _sectionKeys[key]?.currentContext;
+      if (ctx == null) return;
+      double align = center ? 0.5 : 0.0;
+      if (center) {
+        final box = ctx.findRenderObject();
+        final double vp = _scrollCtrl.hasClients ? _scrollCtrl.position.viewportDimension : 0;
+        if (box is RenderBox && box.hasSize && vp > 0 && box.size.height > vp * 0.85) {
+          align = 0.08;
+        }
+      }
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: align,
+        duration: Anim.ms(260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => run());
+    _scrollTimer = Timer(Anim.ms(230), run);
+  }
 
   void _toggleSection(String key) {
     final bool opening = _expandedSection != key;
+    final String? closingKey = opening ? null : key;
     setState(() {
       _expandedSection = opening ? key : null;
       _expandedManageSub = null;
       _expandedCacheSub = null;
     });
-    if (opening && key == 'manage') _measureCache();
+    if (opening) {
+      if (key == 'manage') _measureCache();
+      _scrollSection(key, center: true);
+    } else if (closingKey != null) {
+      _scrollSection(closingKey, center: false);
+    }
   }
 
   void _closeExpanded() {
-    if (_expandedSection == null) return;
+    final String? prev = _expandedSection;
+    if (prev == null) return;
     setState(() {
       _expandedSection = null;
       _expandedManageSub = null;
       _expandedCacheSub = null;
     });
+    _scrollSection(prev, center: false);
   }
 
   String _styleLabel(String style) =>
@@ -190,7 +243,38 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       ? _t('제한 없음', 'No limit', '无限制', '制限なし')
       : (mb >= 1024 ? '${(mb / 1024).toStringAsFixed(0)}GB' : '${mb}MB');
 
-  /// 인라인 선택 한 줄 (체크 아이콘 포함)
+  /// 컴팩트 메인화면 파일 카드와 동일한 둥근 카드 (radius 14 + 부드러운 그림자)
+  Widget _fileCard({
+    required Widget child,
+    EdgeInsetsGeometry margin = const EdgeInsets.only(bottom: 8),
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: margin,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: dark ? cs.surfaceContainerHigh : cs.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.28 : 0.13),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// 인라인 선택 한 줄 (컴팩트 메인화면 파일 카드 모양)
   Widget _subChoiceRow({
     IconData? icon,
     Widget? iconWidget,
@@ -198,47 +282,49 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     String? subtitle,
     required bool selected,
     required VoidCallback onTap,
-    double indent = 18,
   }) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(indent, 11, 18, 11),
-        child: Row(
-          children: [
-            if (iconWidget != null) ...[
-              iconWidget,
-              const SizedBox(width: 14),
-            ] else if (icon != null) ...[
-              Icon(icon, size: 20, color: selected ? cs.onSurface : cs.onSurfaceVariant),
-              const SizedBox(width: 14),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: cs.onSurface,
+    return _fileCard(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          child: Row(
+            children: [
+              if (iconWidget != null) ...[
+                iconWidget,
+                const SizedBox(width: 14),
+              ] else if (icon != null) ...[
+                Icon(icon, size: 20, color: selected ? cs.onSurface : cs.onSurfaceVariant),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
                     ),
-                  ),
-                  if (subtitle != null)
-                    Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                ],
+                    if (subtitle != null)
+                      Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                  ],
+                ),
               ),
-            ),
-            if (selected) Icon(Icons.check_rounded, size: 21, color: AppColors.mark(context)),
-          ],
+              if (selected) Icon(Icons.check_rounded, size: 21, color: AppColors.mark(context)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// 인라인 스위치 한 줄
+  /// 인라인 스위치 한 줄 (컴팩트 메인화면 파일 카드 모양)
   Widget _subToggleRow({
     IconData? icon,
     Widget? iconWidget,
@@ -246,39 +332,41 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     String? subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
-    double indent = 18,
   }) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(indent, 6, 12, 6),
-        child: Row(
-          children: [
-            if (iconWidget != null) ...[
-              iconWidget,
-              const SizedBox(width: 14),
-            ] else if (icon != null) ...[
-              Icon(icon, size: 20, color: cs.onSurfaceVariant),
-              const SizedBox(width: 14),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  if (subtitle != null) Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                ],
+    return _fileCard(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
+          child: Row(
+            children: [
+              if (iconWidget != null) ...[
+                iconWidget,
+                const SizedBox(width: 14),
+              ] else if (icon != null) ...[
+                Icon(icon, size: 20, color: cs.onSurfaceVariant),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                    if (subtitle != null) Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                  ],
+                ),
               ),
-            ),
-            Switch(value: value, onChanged: onChanged),
-          ],
+              Switch(value: value, onChanged: onChanged),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// 관리 하위 중첩 펼침 항목 (주사율 조절 · 문서 렌더링 화질 · 임시 캐시 설정 등)
+  /// 관리 하위 중첩 펼침 항목 (컴팩트 파일 카드 모양 + 하위 항목은 아이콘 오른쪽으로 들여쓰기)
   Widget _nestedExpandRow({
     required IconData icon,
     required String title,
@@ -286,37 +374,39 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     required bool expanded,
     required VoidCallback onToggle,
     required Widget child,
-    double indent = 18,
   }) {
     final cs = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          onTap: onToggle,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(indent, 11, 16, 11),
-            child: Row(
-              children: [
-                Icon(icon, size: 21, color: cs.onSurface),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-                      Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                    ],
+        _fileCard(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: cs.onSurface),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                        Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                      ],
+                    ),
                   ),
-                ),
-                AnimatedRotation(
-                  turns: expanded ? 0.25 : 0.0,
-                  duration: Anim.ms(200),
-                  curve: Curves.easeOutCubic,
-                  child: Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-                ),
-              ],
+                  AnimatedRotation(
+                    turns: expanded ? 0.25 : 0.0,
+                    duration: Anim.ms(200),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -325,13 +415,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: expanded
-              ? Container(
-                  margin: EdgeInsets.fromLTRB(indent - 4, 0, 12, 6),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  clipBehavior: Clip.antiAlias,
+              ? Padding(
+                  padding: const EdgeInsets.only(left: 28, bottom: 2),
                   child: child,
                 )
               : const SizedBox.shrink(),
@@ -345,6 +430,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final cur = StorageService.appStyle.value;
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _subChoiceRow(
           icon: Icons.smartphone_rounded,
@@ -356,7 +442,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             if (mounted) _closeExpanded();
           },
         ),
-        Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
         _subChoiceRow(
           iconWidget: _WideTabletIcon(size: 20, color: cur == 'simple' ? cs.onSurface : cs.onSurfaceVariant),
           label: _styleLabel('simple'),
@@ -372,51 +457,45 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   }
 
   Widget _buildThemeContent() {
-    final cs = Theme.of(context).colorScheme;
     const modes = ['system', 'light', 'dark', 'comfort'];
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (int i = 0; i < modes.length; i++) ...[
-          if (i > 0) Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+        for (final m in modes)
           _subChoiceRow(
-            icon: _themeIcon(modes[i]),
-            label: _themeLabel(modes[i]),
-            selected: _themeMode == modes[i],
+            icon: _themeIcon(m),
+            label: _themeLabel(m),
+            selected: _themeMode == m,
             onTap: () async {
-              final v = modes[i];
-              setState(() => _themeMode = v);
-              await widget.onChangeThemeMode(v);
+              setState(() => _themeMode = m);
+              await widget.onChangeThemeMode(m);
               if (mounted) _closeExpanded();
             },
           ),
-        ],
       ],
     );
   }
 
   Widget _buildLanguageContent() {
-    final cs = Theme.of(context).colorScheme;
     final opts = LanguageSelectScreen.options;
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (int i = 0; i < opts.length; i++) ...[
-          if (i > 0) Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+        for (final opt in opts)
           _subChoiceRow(
-            label: languageOptionLabel(opts[i]),
-            selected: _langSetting == opts[i],
+            label: languageOptionLabel(opt),
+            selected: _langSetting == opt,
             onTap: () {
-              final v = opts[i];
-              widget.onChangeLanguage(v);
+              widget.onChangeLanguage(opt);
               setState(() {
-                _langSetting = v;
-                _lang = StorageService.resolveAppLanguage(v);
-                _expandedSection = null;
+                _langSetting = opt;
+                _lang = StorageService.resolveAppLanguage(opt);
               });
+              _closeExpanded();
             },
           ),
-        ],
       ],
     );
   }
@@ -441,17 +520,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           title: _t('주사율 조절', 'Refresh Rate', '刷新率调节', 'リフレッシュレート'),
           subtitle: _t('주사율이 낮을수록 배터리 소모량이 줄어요', 'Lower refresh rate reduces battery usage', '刷新率越低，耗电量越少', 'リフレッシュレートが低いほど電池消費が減ります'),
           expanded: _expandedManageSub == 'refresh',
-          onToggle: () => setState(() {
-            _expandedManageSub = _expandedManageSub == 'refresh' ? null : 'refresh';
-            _expandedCacheSub = null;
-          }),
+          onToggle: () {
+            setState(() {
+              _expandedManageSub = _expandedManageSub == 'refresh' ? null : 'refresh';
+              _expandedCacheSub = null;
+            });
+            _scrollSection('manage', center: true);
+          },
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final mode in const ['auto', '60', '90', '120']) ...[
-                if (mode != 'auto') Divider(height: 1, indent: 14, endIndent: 14, color: cs.outlineVariant.withValues(alpha: 0.4)),
+              for (final mode in const ['auto', '60', '90', '120'])
                 _subChoiceRow(
-                  indent: 14,
                   icon: _refreshRateIcon(mode),
                   label: _refreshRateLabel(mode),
                   selected: rr == mode,
@@ -460,7 +541,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     if (mounted) setState(() => _expandedManageSub = null);
                   },
                 ),
-              ],
             ],
           ),
         ),
@@ -470,17 +550,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           title: _t('문서 렌더링 화질', 'Document Render Quality', '文档渲染画质', '文書レンダリング画質'),
           subtitle: _t('화질을 낮추면 배터리와 메모리 사용이 줄어요', 'Lower quality uses less battery and memory', '降低画质可减少耗电和内存占用', '画質を下げると電池とメモリ消費を抑えます'),
           expanded: _expandedManageSub == 'quality',
-          onToggle: () => setState(() {
-            _expandedManageSub = _expandedManageSub == 'quality' ? null : 'quality';
-            _expandedCacheSub = null;
-          }),
+          onToggle: () {
+            setState(() {
+              _expandedManageSub = _expandedManageSub == 'quality' ? null : 'quality';
+              _expandedCacheSub = null;
+            });
+            _scrollSection('manage', center: true);
+          },
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final q in const ['low', 'medium', 'high']) ...[
-                if (q != 'low') Divider(height: 1, indent: 14, endIndent: 14, color: cs.outlineVariant.withValues(alpha: 0.4)),
+              for (final q in const ['low', 'medium', 'high'])
                 _subChoiceRow(
-                  indent: 14,
                   icon: _renderQualityIcon(q),
                   label: _renderQualityLabel(q),
                   selected: rq == q,
@@ -489,7 +571,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     if (mounted) setState(() => _expandedManageSub = null);
                   },
                 ),
-              ],
             ],
           ),
         ),
@@ -526,7 +607,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             if (mounted) setState(() {});
           },
         ),
-        Divider(height: 12, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
         // 6. 임시 캐시 설정 (중첩 인라인 펼침 + 보관 기한·최대 용량 한도 인라인)
         _nestedExpandRow(
           icon: Icons.cleaning_services_outlined,
@@ -545,35 +625,27 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               _expandedCacheSub = null;
             });
             if (opening) _measureCache();
+            _scrollSection('manage', center: true);
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-                child: Text(
-                  _t('기한이 지나면 자동으로 삭제되고, 한도를 넘으면 가장 오래된 캐시부터 삭제돼요',
-                      'Expired cache is deleted automatically; oldest files are removed first when over the limit',
-                      '超过期限将自动删除，超出上限时从最早的缓存开始删除',
-                      '期限が過ぎると自動削除され、上限を超えると最も古いキャッシュから削除されます'),
-                  style: TextStyle(fontSize: 12.5, height: 1.4, color: cs.onSurfaceVariant),
-                ),
-              ),
               _nestedExpandRow(
-                indent: 14,
                 icon: Icons.schedule_outlined,
                 title: _t('보관 기한', 'Retention Period', '保留期限', '保存期間'),
                 subtitle: _cacheDaysLabel(days),
                 expanded: _expandedCacheSub == 'days',
-                onToggle: () => setState(() => _expandedCacheSub = _expandedCacheSub == 'days' ? null : 'days'),
+                onToggle: () {
+                  setState(() => _expandedCacheSub = _expandedCacheSub == 'days' ? null : 'days');
+                  _scrollSection('manage', center: true);
+                },
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final d in const [7, 14, 30, 90, 0]) ...[
-                      if (d != 7) Divider(height: 1, indent: 12, endIndent: 12, color: cs.outlineVariant.withValues(alpha: 0.4)),
+                    for (final d in const [7, 14, 30, 90, 0])
                       _subChoiceRow(
-                        indent: 14,
                         label: _cacheDaysLabel(d),
                         selected: days == d,
                         onTap: () async {
@@ -582,24 +654,24 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           if (mounted) setState(() => _expandedCacheSub = null);
                         },
                       ),
-                    ],
                   ],
                 ),
               ),
               _nestedExpandRow(
-                indent: 14,
                 icon: Icons.storage_outlined,
                 title: _t('최대 용량 한도', 'Maximum Size Limit', '最大容量上限', '最大容量上限'),
                 subtitle: _cacheMbLabel(mb),
                 expanded: _expandedCacheSub == 'mb',
-                onToggle: () => setState(() => _expandedCacheSub = _expandedCacheSub == 'mb' ? null : 'mb'),
+                onToggle: () {
+                  setState(() => _expandedCacheSub = _expandedCacheSub == 'mb' ? null : 'mb');
+                  _scrollSection('manage', center: true);
+                },
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final m in const [100, 300, 500, 1024, 0]) ...[
-                      if (m != 100) Divider(height: 1, indent: 12, endIndent: 12, color: cs.outlineVariant.withValues(alpha: 0.4)),
+                    for (final m in const [100, 300, 500, 1024, 0])
                       _subChoiceRow(
-                        indent: 14,
                         label: _cacheMbLabel(m),
                         selected: mb == m,
                         onTap: () async {
@@ -608,55 +680,58 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           if (mounted) setState(() => _expandedCacheSub = null);
                         },
                       ),
-                    ],
                   ],
                 ),
               ),
-              Divider(height: 1, indent: 14, endIndent: 14, color: cs.outlineVariant.withValues(alpha: 0.4)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 8, 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _cacheBytes == null
-                            ? _t('임시 파일 계산 중…', 'Calculating…', '计算中…', '計算中…')
-                            : _t('현재 임시 파일 ${_fmtBytes(_cacheBytes!)}', 'Current cache ${_fmtBytes(_cacheBytes!)}', '当前缓存 ${_fmtBytes(_cacheBytes!)}', '現在のキャッシュ ${_fmtBytes(_cacheBytes!)}'),
-                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+              _fileCard(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _cacheBytes == null
+                              ? _t('임시 파일 계산 중…', 'Calculating…', '计算中…', '計算中…')
+                              : _t('현재 임시 파일 ${_fmtBytes(_cacheBytes!)}', 'Current cache ${_fmtBytes(_cacheBytes!)}', '当前缓存 ${_fmtBytes(_cacheBytes!)}', '現在のキャッシュ ${_fmtBytes(_cacheBytes!)}'),
+                          style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: _clearCache,
-                      child: Text(_t('지금 비우기', 'Clear Now', '立即清除', '今すぐ削除'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: _clearCache,
+                        child: Text(_t('지금 비우기', 'Clear Now', '立即清除', '今すぐ削除'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
         ),
         // 7. 데이터 지우기
-        InkWell(
-          onTap: _clearData,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 11, 16, 14),
-            child: Row(
-              children: [
-                const Icon(Icons.delete_forever_outlined, size: 21, color: Colors.redAccent),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_t('데이터 지우기', 'Clear Data', '清除数据', 'データを削除'),
-                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.redAccent)),
-                      Text(_t('앱 안의 파일·메모·설정을 지우고 처음 상태로 되돌려요', 'Resets the app to how it was when first installed', '删除应用内文件·笔记·设置并恢复初始状态', 'アプリ内のデータを消して初期状態に戻します'),
-                          style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                    ],
+        _fileCard(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _clearData,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.delete_forever_outlined, size: 20, color: Colors.redAccent),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_t('데이터 지우기', 'Clear Data', '清除数据', 'データを削除'),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.redAccent)),
+                        Text(_t('앱 안의 파일·메모·설정을 지우고 처음 상태로 되돌려요', 'Resets the app to how it was when first installed', '删除应用内文件·笔记·设置并恢复初始状态', 'アプリ内のデータを消して初期状態に戻します'),
+                            style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                      ],
+                    ),
                   ),
-                ),
-                Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-              ],
+                  Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+                ],
+              ),
             ),
           ),
         ),
@@ -711,24 +786,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 10, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  foregroundColor: cs.onSurface,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: const Size(0, 34),
-                ),
-                icon: const Icon(Icons.restart_alt_rounded, size: 19),
-                onPressed: _isViewModeDefault ? null : _resetViewModeSettings,
-                label: Text(_t('초기화', 'Reset', '重置', 'リセット'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-        ),
         _subChoiceRow(
           icon: Icons.view_list_rounded,
           label: _viewModeLabel('list'),
@@ -739,7 +796,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             await widget.onChangeViewMode('list');
           },
         ),
-        Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
         _subChoiceRow(
           icon: Icons.grid_view_rounded,
           label: _viewModeLabel('grid'),
@@ -750,7 +806,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             await widget.onChangeViewMode('grid');
           },
         ),
-        Divider(height: 8, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
         if (_viewMode == 'list')
           _subToggleRow(
             icon: Icons.swipe_outlined,
@@ -803,7 +858,30 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             await widget.onChangeHidePageCount?.call(v);
           },
         ),
-        const SizedBox(height: 6),
+        _fileCard(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _isViewModeDefault ? null : _resetViewModeSettings,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.restart_alt_rounded, size: 19, color: _isViewModeDefault ? cs.onSurfaceVariant.withValues(alpha: 0.4) : cs.onSurface),
+                  const SizedBox(width: 6),
+                  Text(
+                    _t('초기화', 'Reset', '重置', 'リセット'),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: _isViewModeDefault ? cs.onSurfaceVariant.withValues(alpha: 0.4) : cs.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -900,21 +978,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
+  /// 펼쳐진 동안 나머지 항목은 배경색을 중복 덧칠하지 않고 투명 배경 + 콘텐츠만 흐리게 처리해
+  /// 설정창 전체(상단 헤더·여백·다른 항목)가 하나의 균일한 어두운 배경색으로 통일됨.
   Widget _dimWrap(Widget child) {
     if (_expandedSection == null) return child;
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-    final Color scrim = Colors.black.withValues(alpha: dark ? 0.45 : 0.24);
-    return Stack(
-      children: [
-        IgnorePointer(child: child),
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _closeExpanded,
-            child: ColoredBox(color: scrim),
-          ),
-        ),
-      ],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _closeExpanded,
+      child: Opacity(opacity: 0.42, child: IgnorePointer(child: child)),
     );
   }
 
@@ -951,8 +1022,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
-  /// 인라인 펼침 설정 항목: 누르면 화살표가 아래로 회전하며 바로 아래에 하위 버튼이 펼쳐지고,
-  /// 이 항목과 하위 버튼 외의 화면은 살짝 어두워지며 어두운 영역이나 상위 버튼을 다시 누르면 닫힘.
+  /// 인라인 펼침 설정 항목:
+  /// - 상위 버튼은 카드 형태로 돋보이고, 하위 버튼은 상위 아이콘 오른쪽(left 56)에 컴팩트 파일 카드 모양으로 배치
+  /// - 이 항목과 하위 버튼 외의 화면은 하나의 균일한 어두운 배경색으로 통일됨
   Widget _expandableItem({
     required String sectionKey,
     required IconData icon,
@@ -962,12 +1034,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     required Widget Function() bodyBuilder,
   }) {
     final cs = Theme.of(context).colorScheme;
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     final bool expanded = _expandedSection == sectionKey;
     final bool otherExpanded = _expandedSection != null && !expanded;
 
     final Widget headerTile = ListTile(
-      contentPadding: EdgeInsets.symmetric(horizontal: expanded ? 18 : 24, vertical: 4),
+      shape: expanded ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
+      contentPadding: EdgeInsets.symmetric(horizontal: expanded ? 16 : 24, vertical: 4),
       leading: leading ?? Icon(icon, size: 23, color: cs.onSurface),
       title: Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
       subtitle: subtitle == null ? null : Text(subtitle, style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant)),
@@ -981,52 +1053,30 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
 
     if (otherExpanded) {
-      return _dimWrap(headerTile);
+      return KeyedSubtree(key: _sectionKeys[sectionKey], child: _dimWrap(headerTile));
     }
 
-    return AnimatedContainer(
-      duration: Anim.ms(220),
-      curve: Curves.easeOutCubic,
-      margin: expanded ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6) : EdgeInsets.zero,
-      decoration: expanded
-          ? BoxDecoration(
-              color: dark ? cs.surfaceContainerHigh : cs.surface,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            )
-          : const BoxDecoration(color: Colors.transparent),
-      clipBehavior: expanded ? Clip.antiAlias : Clip.none,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            headerTile,
-            AnimatedSize(
-              duration: Anim.ms(240),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: expanded
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant.withValues(alpha: 0.55)),
-                        bodyBuilder(),
-                      ],
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
+    return Column(
+      key: _sectionKeys[sectionKey],
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        expanded
+            ? _fileCard(margin: const EdgeInsets.fromLTRB(14, 6, 14, 0), child: headerTile)
+            : headerTile,
+        AnimatedSize(
+          duration: Anim.ms(240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: expanded
+              ? Padding(
+                  // 상위 버튼 아이콘(14 + 16 + 23 = 53px)보다 오른쪽에 하위 카드 배치
+                  padding: const EdgeInsets.fromLTRB(56, 8, 14, 4),
+                  child: bodyBuilder(),
+                )
+              : const SizedBox.shrink(),
         ),
-      ),
+      ],
     );
   }
 
@@ -1039,43 +1089,47 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final Color baseSurface = Theme.of(context).scaffoldBackgroundColor;
     final Color effectiveBg = anyExpanded ? Color.alphaBlend(scrim, baseSurface) : baseSurface;
 
-    final Widget headerBar = widget.asSheet
+    final Widget headerContent = widget.asSheet
         ? Material(
-            color: Theme.of(context).appBarTheme.backgroundColor ?? cs.surface,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SheetGrip(below: 22),
-                SizedBox(
-                  height: 48,
-                  child: Row(children: [
-                    const SizedBox(width: 24),
-                    Icon(Icons.settings_outlined, size: 23, color: cs.onSurface),
-                    const SizedBox(width: 17),
-                    Text(_t('설정', 'Settings', '设置', '設定'),
-                        style: (Theme.of(context).textTheme.titleLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800)),
-                  ]),
-                ),
-              ],
+            color: anyExpanded ? effectiveBg : (Theme.of(context).appBarTheme.backgroundColor ?? cs.surface),
+            child: Opacity(
+              opacity: anyExpanded ? 0.42 : 1.0,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SheetGrip(below: 22),
+                  SizedBox(
+                    height: 48,
+                    child: Row(children: [
+                      const SizedBox(width: 24),
+                      Icon(Icons.settings_outlined, size: 23, color: cs.onSurface),
+                      const SizedBox(width: 17),
+                      Text(_t('설정', 'Settings', '设置', '設定'),
+                          style: (Theme.of(context).textTheme.titleLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                ],
+              ),
             ),
           )
-        : AppBar(title: Text(_t('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800)));
+        : AppBar(
+            backgroundColor: anyExpanded ? effectiveBg : null,
+            surfaceTintColor: anyExpanded ? Colors.transparent : null,
+            title: Opacity(
+              opacity: anyExpanded ? 0.42 : 1.0,
+              child: Text(_t('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          );
 
     final PreferredSizeWidget appBar = PreferredSize(
       preferredSize: Size.fromHeight(widget.asSheet ? (10 + 4 + 22 + 48) : kToolbarHeight),
-      child: Stack(
-        children: [
-          headerBar,
-          if (anyExpanded)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _closeExpanded,
-                child: ColoredBox(color: scrim),
-              ),
-            ),
-        ],
-      ),
+      child: anyExpanded
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _closeExpanded,
+              child: IgnorePointer(child: headerContent),
+            )
+          : headerContent,
     );
 
     return PopScope(
@@ -1092,10 +1146,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           child: SafeArea(
             top: !widget.asSheet,
             child: ListView(
-              controller: widget.scrollController,
+              controller: _scrollCtrl,
               physics: widget.scrollPhysics,
-              padding: const EdgeInsets.only(bottom: 16),
+              padding: EdgeInsets.only(bottom: anyExpanded ? 180 : 16),
               children: [
+                _dimWrap(AnimatedContainer(
+                  duration: Anim.ms(220),
+                  curve: Curves.easeOutCubic,
+                  height: anyExpanded ? 140 : 0,
+                )),
                 _section(_t('일반', 'General', '通用', '一般')),
                 // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
                 _expandableItem(
