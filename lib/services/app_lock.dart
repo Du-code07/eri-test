@@ -106,6 +106,25 @@ class AppLock {
     await (await SharedPreferences.getInstance()).setBool(_kFiles, on);
   }
 
+  static bool get isDefault =>
+      !hasSecret && !appLock.value && !fileLock.value && method.value == 'pin' && !biometric.value;
+
+  static Future<void> reset() async {
+    final p = await SharedPreferences.getInstance();
+    for (final k in const [_kApp, _kFiles, _kMethod, _kHash, _kSalt, _kLen, _kBio]) {
+      await p.remove(k);
+    }
+    appLock.value = false;
+    fileLock.value = false;
+    method.value = 'pin';
+    biometric.value = false;
+    locked.value = false;
+    pinLength = 0;
+    hasSecret = false;
+    _wrong = 0;
+    waitUntil = null;
+  }
+
   static Future<void> setBiometric(bool on) async {
     biometric.value = on;
     await (await SharedPreferences.getInstance()).setBool(_kBio, on);

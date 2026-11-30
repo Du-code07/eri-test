@@ -164,25 +164,25 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     super.dispose();
   }
 
-  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래, alignment 0.0)으로 오도록 스크롤
-  void _scrollKeyToTop(GlobalKey? key, {bool reconfirm = true}) {
+  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래)으로 한 번에 멈추도록 단일 animateTo 수행 (관성·되돌아옴 방지)
+  void _scrollKeyToTop(GlobalKey? key) {
     _scrollTimer?.cancel();
-    void run() {
-      if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
       final ctx = key?.currentContext;
       if (ctx == null) return;
-      Scrollable.ensureVisible(
-        ctx,
-        alignment: 0.0,
-        duration: Anim.ms(220),
+      final box = ctx.findRenderObject();
+      final listBox = _scrollCtrl.position.context.notificationContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || listBox is! RenderBox || !listBox.hasSize) return;
+      final double relTop = box.localToGlobal(Offset.zero, ancestor: listBox).dy;
+      final double target = (_scrollCtrl.offset + relTop).clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      if ((target - _scrollCtrl.offset).abs() < 1.0) return;
+      _scrollCtrl.animateTo(
+        target,
+        duration: Anim.ms(280),
         curve: Curves.easeOutCubic,
       );
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => run());
-    if (reconfirm) {
-      _scrollTimer = Timer(Anim.ms(280), run);
-    }
+    });
   }
 
   void _toggleSection(String key) {
@@ -192,21 +192,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     if (opening) {
       setState(() {
         _expandedSection = key;
-        _sectionBodyOpen = false;
+        _sectionBodyOpen = true;
         _expandedManageSub = null;
         _manageSubBodyOpen = false;
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
       if (key == 'manage') _measureCache();
-      // 1) 먼저 상위 버튼을 설정창 가장 상단으로 이동
-      _scrollKeyToTop(_sectionKeys[key], reconfirm: false);
-      // 2) 이동 직후 아래에 하위 버튼들이 펼쳐짐
-      _unfoldTimer = Timer(Anim.ms(150), () {
-        if (!mounted || _expandedSection != key) return;
-        setState(() => _sectionBodyOpen = true);
-        _scrollKeyToTop(_sectionKeys[key]);
-      });
+      _scrollKeyToTop(_sectionKeys[key]);
     } else if (closingKey != null) {
       setState(() {
         _expandedSection = null;
@@ -226,17 +219,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     if (opening) {
       setState(() {
         _expandedManageSub = subKey;
-        _manageSubBodyOpen = false;
+        _manageSubBodyOpen = true;
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
       if (subKey == 'cache') _measureCache();
-      _scrollKeyToTop(_subKeys[subKey], reconfirm: false);
-      _unfoldTimer = Timer(Anim.ms(150), () {
-        if (!mounted || _expandedManageSub != subKey) return;
-        setState(() => _manageSubBodyOpen = true);
-        _scrollKeyToTop(_subKeys[subKey]);
-      });
+      _scrollKeyToTop(_subKeys[subKey]);
     } else {
       setState(() {
         _expandedManageSub = null;
@@ -254,14 +242,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     if (opening) {
       setState(() {
         _expandedCacheSub = subKey;
-        _cacheSubBodyOpen = false;
+        _cacheSubBodyOpen = true;
       });
-      _scrollKeyToTop(_subKeys[subKey], reconfirm: false);
-      _unfoldTimer = Timer(Anim.ms(150), () {
-        if (!mounted || _expandedCacheSub != subKey) return;
-        setState(() => _cacheSubBodyOpen = true);
-        _scrollKeyToTop(_subKeys[subKey]);
-      });
+      _scrollKeyToTop(_subKeys[subKey]);
     } else {
       setState(() {
         _expandedCacheSub = null;
@@ -464,6 +447,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _fileCard(
+          margin: const EdgeInsets.fromLTRB(0, 8, 0, 8),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onToggle,
@@ -494,13 +478,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           ),
         ),
         AnimatedSize(
-          duration: Anim.ms(220),
-          curve: Curves.easeOutCubic,
+          duration: Anim.ms(300),
+          curve: Curves.easeOutQuart,
           alignment: Alignment.topCenter,
           child: (expanded && bodyOpen)
-              ? Padding(
-                  padding: const EdgeInsets.only(left: 28, bottom: 2),
-                  child: child,
+              ? TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.0, end: 1.0),
+                  duration: Anim.ms(260),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, t, c) => Opacity(opacity: t, child: c),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 28, bottom: 2),
+                    child: child,
+                  ),
                 )
               : const SizedBox.shrink(),
         ),
@@ -836,7 +826,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       !_hideThumbs &&
       !_hideExt &&
       !_hideGroup &&
-      !_hidePages;
+      !_hidePages &&
+      !_rememberPage;
 
   Future<void> _resetViewModeSettings() async {
     final ok = await confirmResetDialog(
@@ -867,6 +858,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     if (_hidePages) {
       setState(() => _hidePages = false);
       await widget.onChangeHidePageCount?.call(false);
+    }
+    if (_rememberPage) {
+      await _setRememberPage(false);
     }
     if (mounted) setState(() {});
   }
@@ -948,6 +942,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             setState(() => _hidePages = v);
             await widget.onChangeHidePageCount?.call(v);
           },
+        ),
+        _subToggleRow(
+          icon: Icons.bookmark_added_outlined,
+          label: _t('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'),
+          subtitle: _t('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます'),
+          value: _rememberPage,
+          onChanged: _setRememberPage,
         ),
         _fileCard(
           child: InkWell(
@@ -1140,17 +1141,23 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         expanded
-            ? _fileCard(margin: const EdgeInsets.fromLTRB(14, 6, 14, 0), child: headerTile)
+            ? _fileCard(margin: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: headerTile)
             : headerTile,
         AnimatedSize(
-          duration: Anim.ms(240),
-          curve: Curves.easeOutCubic,
+          duration: Anim.ms(320),
+          curve: Curves.easeOutQuart,
           alignment: Alignment.topCenter,
           child: (expanded && _sectionBodyOpen)
-              ? Padding(
-                  // 상위 버튼 아이콘(14 + 16 + 23 = 53px)보다 오른쪽에 하위 카드 배치
-                  padding: const EdgeInsets.fromLTRB(56, 8, 14, 4),
-                  child: bodyBuilder(),
+              ? TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.0, end: 1.0),
+                  duration: Anim.ms(260),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, t, c) => Opacity(opacity: t, child: c),
+                  child: Padding(
+                    // 상위 버튼 아이콘(14 + 16 + 23 = 53px)보다 오른쪽에 하위 카드 배치
+                    padding: const EdgeInsets.fromLTRB(56, 8, 14, 4),
+                    child: bodyBuilder(),
+                  ),
                 )
               : const SizedBox.shrink(),
         ),
@@ -1200,7 +1207,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           child: ListView(
             controller: _scrollCtrl,
             physics: widget.scrollPhysics,
-            padding: EdgeInsets.only(bottom: anyExpanded ? MediaQuery.sizeOf(context).height * 0.48 : 16),
+            padding: EdgeInsets.only(bottom: anyExpanded ? MediaQuery.sizeOf(context).height * 0.55 : 0),
             children: [
                 _section(_t('일반', 'General', '通用', '一般')),
                 // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
@@ -1259,13 +1266,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     if (_hideGroup) _t('그룹 숨김', 'groups hidden', '隐藏分组', 'グループを隠す'),
                   ].join(' · '),
                   bodyBuilder: _buildViewModeContent,
-                ),
-                _item(
-                  icon: Icons.bookmark_added_outlined,
-                  title: _t('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'),
-                  subtitle: _t('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます'),
-                  onTap: () => _setRememberPage(!_rememberPage),
-                  trailing: Switch(value: _rememberPage, onChanged: _setRememberPage),
                 ),
                 _item(
                   icon: Icons.grid_view_outlined,

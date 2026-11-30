@@ -104,6 +104,24 @@ class _PrivacyLockScreenState extends State<PrivacyLockScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _resetLock() async {
+    if (AppLock.hasSecret) {
+      if (!await _confirmCurrent() || !mounted) return;
+    }
+    final ok = await confirmResetDialog(
+      context,
+      title: _t('설정 초기화', 'Reset Settings', '重置设置', '設定をリセット'),
+      message: _t('현재 설정을 기본값으로 되돌릴까요?', 'Reset the current settings to default?', '要将当前设置恢复为默认值吗？', '現在の設定を初期値に戻しますか？'),
+      cancelLabel: _t('취소', 'Cancel', '取消', 'キャンセル'),
+      resetLabel: _t('초기화', 'Reset', '重置', 'リセット'),
+    );
+    if (!ok || !mounted) return;
+    await AppLock.reset();
+    if (!mounted) return;
+    setState(() {});
+    _say(_t('완료', 'Done', '完成', '完了'));
+  }
+
   Widget _card(String title, List<Widget> children) {
     final cs = Theme.of(context).colorScheme;
     // 카드 안 줄을 누르면 물결이 카드 위에 보이게 Material로 감쌈
@@ -175,6 +193,21 @@ class _PrivacyLockScreenState extends State<PrivacyLockScreen> {
           const SizedBox(width: 10),
           Text(_t('잠금', 'Lock', '锁定', 'ロック'), style: const TextStyle(fontWeight: FontWeight.w800)),
         ]),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: cs.onSurface,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                minimumSize: const Size(0, 36),
+              ),
+              icon: const Icon(Icons.restart_alt_rounded, size: 20),
+              onPressed: AppLock.isDefault ? null : _resetLock,
+              label: Text(_t('초기화', 'Reset', '重置', 'リセット'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: ListView(
