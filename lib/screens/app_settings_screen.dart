@@ -21,7 +21,6 @@ import '../widgets/push_aside_route.dart';
 import '../widgets/app_colors.dart';
 
 import '../services/storage_service.dart';
-import '../widgets/choice_sheet.dart';
 import '../widgets/sheet_pull_to_close.dart';
 import 'language_select_screen.dart';
 import '../widgets/app_toast.dart';
@@ -130,152 +129,32 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         _ => Icons.brightness_auto_outlined,
       };
 
-  Future<void> _pickTheme() async {
-    final cs = Theme.of(context).colorScheme;
-    final v = await showChoiceSheet<String>(
-      context: context,
-      title: _t('테마', 'Theme', '主题', 'テーマ'),
-      titleIcon: Icon(_themeIcon(_themeMode), size: 22, color: cs.onSurface),
-      options: [
-        ChoiceOption('system', _themeLabel('system'), icon: _themeIcon('system')),
-        ChoiceOption('light', _themeLabel('light'), icon: _themeIcon('light')),
-        ChoiceOption('dark', _themeLabel('dark'), icon: _themeIcon('dark')),
-        ChoiceOption('comfort', _themeLabel('comfort'), icon: _themeIcon('comfort')),
-      ],
-      current: _themeMode,
-      centered: true, // 컴팩트·와이드 모두 가운데 팝업 창
-    );
-    if (v == null || !mounted) return;
-    setState(() => _themeMode = v);
-    await widget.onChangeThemeMode(v);
+  // 인라인 펼침 상태 (스타일 · 테마 · 언어 · 관리 · 파일 표시 방식)
+  String? _expandedSection;
+  String? _expandedManageSub; // 'refresh' | 'quality' | 'cache'
+  String? _expandedCacheSub; // 'days' | 'mb'
+
+  void _toggleSection(String key) {
+    final bool opening = _expandedSection != key;
+    setState(() {
+      _expandedSection = opening ? key : null;
+      _expandedManageSub = null;
+      _expandedCacheSub = null;
+    });
+    if (opening && key == 'manage') _measureCache();
+  }
+
+  void _closeExpanded() {
+    if (_expandedSection == null) return;
+    setState(() {
+      _expandedSection = null;
+      _expandedManageSub = null;
+      _expandedCacheSub = null;
+    });
   }
 
   String _styleLabel(String style) =>
       style == 'simple' ? _t('와이드', 'Wide', '宽屏', 'ワイド') : _t('컴팩트', 'Compact', '紧凑', 'コンパクト');
-
-  Future<void> _pickStyle() async {
-    final cs = Theme.of(context).colorScheme;
-    final cur = StorageService.appStyle.value;
-    final v = await showChoiceSheet<String>(
-      context: context,
-      title: _t('스타일', 'Style', '样式', 'スタイル'),
-      titleIcon: _StyleCircleGridIcon(size: 22, color: cs.onSurface),
-      options: [
-        // 컴팩트: 세로 휴대폰 / 와이드: 옆으로 눕히고 화면을 키운 태블릿
-        ChoiceOption('basic', _styleLabel('basic'), icon: Icons.smartphone_rounded,
-            subtitle: _t('작은 화면에 적합해요', 'Suits small screens', '适合小屏幕', '小さい画面に向いています')),
-        ChoiceOption('simple', _styleLabel('simple'),
-            iconWidget: _WideTabletIcon(size: 22, color: cur == 'simple' ? cs.onSurface : cs.onSurfaceVariant),
-            subtitle: _t('큰 화면에 적합해요', 'Suits large screens', '适合大屏幕', '大きい画面に向いています')),
-      ],
-      current: cur,
-      centered: true, // 컴팩트·와이드 모두 가운데 팝업 창
-    );
-    if (v == null || !mounted) return;
-    await StorageService.setAppStyle(v);
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _pickLanguage() async {
-    final v = await showChoiceSheet<String>(
-      context: context,
-      title: _t('언어', 'Language', '语言', '言語'),
-      titleIcon: const LanguageGlyphIcon(size: 22),
-      options: [for (final code in LanguageSelectScreen.options) ChoiceOption(code, languageOptionLabel(code))],
-      current: _langSetting,
-      centered: true, // 컴팩트·와이드 모두 가운데 팝업 창
-    );
-    if (v == null || !mounted) return;
-    widget.onChangeLanguage(v);
-    setState(() {
-      _langSetting = v;
-      _lang = StorageService.resolveAppLanguage(v);
-    });
-  }
-
-  /// 파일 표시 방식(표지형/목록형) + 숨기기 옵션 — 누르면 바로 적용 (책갈피 터치 즐겨찾기는 페이지 기억하기 위로 이동)
-  Future<void> _pickViewMode() async {
-    final cs = Theme.of(context).colorScheme;
-    await showChoiceSheetWithToggle<String>(
-      context: context,
-      title: _t('파일 표시 방식', 'Bookshelf View Mode', '文件显示样式', 'ファイル表示形式'),
-      titleIcon: Icon(_viewMode == 'grid' ? Icons.grid_view_rounded : Icons.view_list_rounded, size: 22, color: cs.onSurface),
-      resetLabel: _t('초기화', 'Reset', '重置', 'リセット'),
-      resetTo: 'list',
-      options: [
-        ChoiceOption('list', _viewModeLabel('list'), icon: Icons.view_list_rounded),
-        ChoiceOption('grid', _viewModeLabel('grid'), icon: Icons.grid_view_rounded),
-      ],
-      current: _viewMode,
-      centered: true, // 컴팩트·와이드 모두 가운데 팝업 창
-      onChanged: (r) async {
-        final (mode, _) = r;
-        if (!mounted) return;
-        final bool modeChanged = mode != _viewMode;
-        setState(() => _viewMode = mode);
-        if (modeChanged) await widget.onChangeViewMode(mode);
-      },
-      moreToggles: [
-        SheetToggle(
-          icon: Icons.swipe_outlined,
-          label: _t('밀어서 즐겨찾기·삭제 끄기', 'Turn off swipe actions', '关闭滑动收藏·删除', 'スワイプでお気に入り・削除をオフ'),
-          subtitle: _t('파일을 옆으로 밀어도 즐겨찾기·휴지통 이동을 하지 않아요', 'Swiping a file no longer bookmarks or trashes it', '左右滑动文件不再收藏或移至回收站', 'ファイルを横にスワイプしてもお気に入り・ゴミ箱移動をしません'),
-          value: StorageService.listSwipeOff.value,
-          onlyFor: 'list',
-          onChanged: (v) async {
-            if (!mounted) return;
-            setState(() {});
-            await StorageService.setListSwipeOff(v);
-          },
-        ),
-        SheetToggle(
-          icon: Icons.hide_image_outlined,
-          label: _t('표지 그림 끄기', 'Hide covers', '隐藏封面', '表紙を隠す'),
-          subtitle: _t('표지 대신 파일 아이콘만', 'Show file icons only', '只显示文件图标', 'ファイルアイコンのみ'),
-          value: _hideThumbs,
-          onlyFor: 'grid',
-          onChanged: (v) async {
-            if (!mounted) return;
-            setState(() => _hideThumbs = v);
-            await widget.onChangeHideThumbnails?.call(v);
-          },
-        ),
-        SheetToggle(
-          icon: Icons.visibility_off_outlined,
-          label: _t('파일 형식 숨기기', 'Hide file type', '隐藏文件类型', 'ファイル形式を隠す'),
-          subtitle: _t('.docx, .pdf 등', '.docx, .pdf, etc', '.docx、.pdf 等', '.docx、.pdf など'),
-          value: _hideExt,
-          onChanged: (v) async {
-            if (!mounted) return;
-            setState(() => _hideExt = v);
-            await widget.onChangeHideExtension(v);
-          },
-        ),
-        SheetToggle(
-          icon: Icons.label_off_outlined,
-          label: _t('그룹 이름 숨기기', 'Hide group name', '隐藏分组名称', 'グループ名を隠す'),
-          subtitle: _t('파일 아래 [그룹 이름]', '[Group] under each file', '文件下方的 [分组]', 'ファイルの下の [グループ]'),
-          value: _hideGroup,
-          onChanged: (v) async {
-            if (!mounted) return;
-            setState(() => _hideGroup = v);
-            await widget.onChangeHideGroupName?.call(v);
-          },
-        ),
-        SheetToggle(
-          iconWidget: _SlashedPagesIcon(size: 19, color: cs.onSurfaceVariant),
-          label: _t('페이지 수 숨기기', 'Hide page count', '隐藏页数', 'ページ数を隠す'),
-          subtitle: _t('파일 아래 (페이지 수)', 'Under each file (page count)', '文件下方的页数', 'ファイルの下のページ数'),
-          value: _hidePages,
-          onChanged: (v) async {
-            if (!mounted) return;
-            setState(() => _hidePages = v);
-            await widget.onChangeHidePageCount?.call(v);
-          },
-        ),
-      ],
-    );
-  }
 
   String _refreshRateLabel(String mode) => switch (mode) {
         'auto' => _t('기본 시스템 (권장)', 'System Default (Recommended)', '默认系统（推荐）', 'システムデフォルト（推奨）'),
@@ -311,361 +190,621 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       ? _t('제한 없음', 'No limit', '无限制', '制限なし')
       : (mb >= 1024 ? '${(mb / 1024).toStringAsFixed(0)}GB' : '${mb}MB');
 
-  Future<void> _pickRefreshRate(VoidCallback refreshSheet) async {
+  /// 인라인 선택 한 줄 (체크 아이콘 포함)
+  Widget _subChoiceRow({
+    IconData? icon,
+    Widget? iconWidget,
+    required String label,
+    String? subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+    double indent = 18,
+  }) {
     final cs = Theme.of(context).colorScheme;
-    final v = await showChoiceSheet<String>(
-      context: context,
-      title: _t('주사율 조절', 'Refresh Rate', '刷新率调节', 'リフレッシュレート'),
-      titleIcon: Icon(_refreshRateIcon(StorageService.refreshRateMode.value), size: 22, color: cs.onSurface),
-      options: [
-        ChoiceOption('auto', _refreshRateLabel('auto'), icon: _refreshRateIcon('auto')),
-        ChoiceOption('60', _refreshRateLabel('60'), icon: _refreshRateIcon('60')),
-        ChoiceOption('90', _refreshRateLabel('90'), icon: _refreshRateIcon('90')),
-        ChoiceOption('120', _refreshRateLabel('120'), icon: _refreshRateIcon('120')),
-      ],
-      current: StorageService.refreshRateMode.value,
-      centered: true,
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(indent, 11, 18, 11),
+        child: Row(
+          children: [
+            if (iconWidget != null) ...[
+              iconWidget,
+              const SizedBox(width: 14),
+            ] else if (icon != null) ...[
+              Icon(icon, size: 20, color: selected ? cs.onSurface : cs.onSurfaceVariant),
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            if (selected) Icon(Icons.check_rounded, size: 21, color: AppColors.mark(context)),
+          ],
+        ),
+      ),
     );
-    if (v == null || !mounted) return;
-    await StorageService.setRefreshRateMode(v);
-    if (mounted) {
-      setState(() {});
-      refreshSheet();
-    }
   }
 
-  Future<void> _pickRenderQuality(VoidCallback refreshSheet) async {
+  /// 인라인 스위치 한 줄
+  Widget _subToggleRow({
+    IconData? icon,
+    Widget? iconWidget,
+    required String label,
+    String? subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    double indent = 18,
+  }) {
     final cs = Theme.of(context).colorScheme;
-    final v = await showChoiceSheet<String>(
-      context: context,
-      title: _t('문서 렌더링 화질', 'Document Render Quality', '文档渲染画质', '文書レンダリング画質'),
-      titleIcon: Icon(_renderQualityIcon(StorageService.renderQuality.value), size: 22, color: cs.onSurface),
-      options: [
-        ChoiceOption('low', _renderQualityLabel('low'), icon: _renderQualityIcon('low')),
-        ChoiceOption('medium', _renderQualityLabel('medium'), icon: _renderQualityIcon('medium')),
-        ChoiceOption('high', _renderQualityLabel('high'), icon: _renderQualityIcon('high')),
-      ],
-      current: StorageService.renderQuality.value,
-      centered: true,
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(indent, 6, 12, 6),
+        child: Row(
+          children: [
+            if (iconWidget != null) ...[
+              iconWidget,
+              const SizedBox(width: 14),
+            ] else if (icon != null) ...[
+              Icon(icon, size: 20, color: cs.onSurfaceVariant),
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  if (subtitle != null) Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
     );
-    if (v == null || !mounted) return;
-    await StorageService.setRenderQuality(v);
-    if (mounted) {
-      setState(() {});
-      refreshSheet();
-    }
   }
 
-  /// 임시 캐시 자동 정리 기한 & 용량 한도 설정 창 (가운데 팝업)
-  Future<void> _openCachePolicySheet(VoidCallback refreshParent) async {
-    await _measureCache();
-    if (!mounted) return;
-    await showPopDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final cs = Theme.of(ctx).colorScheme;
-          void refreshAll() {
-            if (ctx.mounted) setDlgState(() {});
-            refreshParent();
-          }
+  /// 관리 하위 중첩 펼침 항목 (주사율 조절 · 문서 렌더링 화질 · 임시 캐시 설정 등)
+  Widget _nestedExpandRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool expanded,
+    required VoidCallback onToggle,
+    required Widget child,
+    double indent = 18,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: onToggle,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(indent, 11, 16, 11),
+            child: Row(
+              children: [
+                Icon(icon, size: 21, color: cs.onSurface),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                      Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: expanded ? 0.25 : 0.0,
+                  duration: Anim.ms(200),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: Anim.ms(220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: expanded
+              ? Container(
+                  margin: EdgeInsets.fromLTRB(indent - 4, 0, 12, 6),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
 
-          final int days = StorageService.cacheMaxDays.value;
-          final int mb = StorageService.cacheMaxMb.value;
+  Widget _buildStyleContent() {
+    final cs = Theme.of(context).colorScheme;
+    final cur = StorageService.appStyle.value;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _subChoiceRow(
+          icon: Icons.smartphone_rounded,
+          label: _styleLabel('basic'),
+          subtitle: _t('작은 화면에 적합해요', 'Suits small screens', '适合小屏幕', '小さい画面に向いています'),
+          selected: cur == 'basic',
+          onTap: () async {
+            await StorageService.setAppStyle('basic');
+            if (mounted) _closeExpanded();
+          },
+        ),
+        Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+        _subChoiceRow(
+          iconWidget: _WideTabletIcon(size: 20, color: cur == 'simple' ? cs.onSurface : cs.onSurfaceVariant),
+          label: _styleLabel('simple'),
+          subtitle: _t('큰 화면에 적합해요', 'Suits large screens', '适合大屏幕', '大きい画面に向いています'),
+          selected: cur == 'simple',
+          onTap: () async {
+            await StorageService.setAppStyle('simple');
+            if (mounted) _closeExpanded();
+          },
+        ),
+      ],
+    );
+  }
 
-          return Dialog(
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 20, 0, 14),
+  Widget _buildThemeContent() {
+    final cs = Theme.of(context).colorScheme;
+    const modes = ['system', 'light', 'dark', 'comfort'];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < modes.length; i++) ...[
+          if (i > 0) Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+          _subChoiceRow(
+            icon: _themeIcon(modes[i]),
+            label: _themeLabel(modes[i]),
+            selected: _themeMode == modes[i],
+            onTap: () async {
+              final v = modes[i];
+              setState(() => _themeMode = v);
+              await widget.onChangeThemeMode(v);
+              if (mounted) _closeExpanded();
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLanguageContent() {
+    final cs = Theme.of(context).colorScheme;
+    final opts = LanguageSelectScreen.options;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < opts.length; i++) ...[
+          if (i > 0) Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+          _subChoiceRow(
+            label: languageOptionLabel(opts[i]),
+            selected: _langSetting == opts[i],
+            onTap: () {
+              final v = opts[i];
+              widget.onChangeLanguage(v);
+              setState(() {
+                _langSetting = v;
+                _lang = StorageService.resolveAppLanguage(v);
+                _expandedSection = null;
+              });
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildManageContent() {
+    final cs = Theme.of(context).colorScheme;
+    final rr = StorageService.refreshRateMode.value;
+    final rq = StorageService.renderQuality.value;
+    final snapOff = StorageService.pageSnapshotOff.value;
+    final oled = StorageService.pureBlackDark.value;
+    final animOff = Anim.off.value;
+    final days = StorageService.cacheMaxDays.value;
+    final mb = StorageService.cacheMaxMb.value;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. 주사율 조절 (중첩 인라인 펼침)
+        _nestedExpandRow(
+          icon: _refreshRateIcon(rr),
+          title: _t('주사율 조절', 'Refresh Rate', '刷新率调节', 'リフレッシュレート'),
+          subtitle: _t('주사율이 낮을수록 배터리 소모량이 줄어요', 'Lower refresh rate reduces battery usage', '刷新率越低，耗电量越少', 'リフレッシュレートが低いほど電池消費が減ります'),
+          expanded: _expandedManageSub == 'refresh',
+          onToggle: () => setState(() {
+            _expandedManageSub = _expandedManageSub == 'refresh' ? null : 'refresh';
+            _expandedCacheSub = null;
+          }),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final mode in const ['auto', '60', '90', '120']) ...[
+                if (mode != 'auto') Divider(height: 1, indent: 14, endIndent: 14, color: cs.outlineVariant.withValues(alpha: 0.4)),
+                _subChoiceRow(
+                  indent: 14,
+                  icon: _refreshRateIcon(mode),
+                  label: _refreshRateLabel(mode),
+                  selected: rr == mode,
+                  onTap: () async {
+                    await StorageService.setRefreshRateMode(mode);
+                    if (mounted) setState(() => _expandedManageSub = null);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+        // 2. 문서 렌더링 화질 (중첩 인라인 펼침)
+        _nestedExpandRow(
+          icon: _renderQualityIcon(rq),
+          title: _t('문서 렌더링 화질', 'Document Render Quality', '文档渲染画质', '文書レンダリング画質'),
+          subtitle: _t('화질을 낮추면 배터리와 메모리 사용이 줄어요', 'Lower quality uses less battery and memory', '降低画质可减少耗电和内存占用', '画質を下げると電池とメモリ消費を抑えます'),
+          expanded: _expandedManageSub == 'quality',
+          onToggle: () => setState(() {
+            _expandedManageSub = _expandedManageSub == 'quality' ? null : 'quality';
+            _expandedCacheSub = null;
+          }),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final q in const ['low', 'medium', 'high']) ...[
+                if (q != 'low') Divider(height: 1, indent: 14, endIndent: 14, color: cs.outlineVariant.withValues(alpha: 0.4)),
+                _subChoiceRow(
+                  indent: 14,
+                  icon: _renderQualityIcon(q),
+                  label: _renderQualityLabel(q),
+                  selected: rq == q,
+                  onTap: () async {
+                    await StorageService.setRenderQuality(q);
+                    if (mounted) setState(() => _expandedManageSub = null);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+        // 3. 페이지 전환 스냅샷 끄기
+        _subToggleRow(
+          icon: Icons.photo_camera_back_outlined,
+          label: _t('페이지 전환 스냅샷 끄기', 'Turn Off Page Turn Snapshots', '关闭翻页快照', 'ページ切替スナップショットをオフ'),
+          subtitle: _t('페이지 미리 찍기를 꺼서 배터리와 CPU 부하가 줄어요', 'Skips page pre-capture to reduce battery and CPU load', '关闭页面预截图以降低耗电和 CPU 负载', 'ページの事前キャプチャをオフにして電池とCPU負荷を抑えます'),
+          value: snapOff,
+          onChanged: (v) async {
+            await StorageService.setPageSnapshotOff(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        // 4. 순수 검정 다크 모드
+        _subToggleRow(
+          icon: Icons.contrast_outlined,
+          label: _t('순수 검정 다크 모드', 'Pure Black Dark Mode', '纯黑深色模式', 'ピュアブラックダークモード'),
+          subtitle: _t('다크 모드 배경을 완전한 검정색으로 바꿔 배터리 소모량이 줄어요', 'Uses pure black backgrounds in dark mode to reduce battery usage', '将深色模式背景改为纯黑以减少耗电量', 'ダークモードの背景を完全な黒にして電池消費を抑えます'),
+          value: oled,
+          onChanged: (v) async {
+            await StorageService.setPureBlackDark(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        // 5. 애니메이션 끄기
+        _subToggleRow(
+          icon: Icons.motion_photos_off_outlined,
+          label: _t('애니메이션 끄기', 'Turn Off Animations', '关闭动画', 'アニメーションをオフ'),
+          subtitle: _t('애니메이션을 끄면 화면 버벅임과 빠른 반응 속도에 도움이 돼요', 'Reduces stutter and improves responsiveness', '关闭动画可减少卡顿并提升响应速度', 'アニメーションをオフにするとカクつきが減り反応が速くなります'),
+          value: animOff,
+          onChanged: (v) async {
+            await StorageService.setAnimOff(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        Divider(height: 12, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+        // 6. 임시 캐시 설정 (중첩 인라인 펼침 + 보관 기한·최대 용량 한도 인라인)
+        _nestedExpandRow(
+          icon: Icons.cleaning_services_outlined,
+          title: _t('임시 캐시 설정', 'Temporary Cache', '临时缓存设置', '一時キャッシュ設定'),
+          subtitle: _t(
+            '보관 ${_cacheDaysLabel(days)} · 한도 ${_cacheMbLabel(mb)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
+            'Keep ${_cacheDaysLabel(days)} · Limit ${_cacheMbLabel(mb)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
+            '保留 ${_cacheDaysLabel(days)} · 上限 ${_cacheMbLabel(mb)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
+            '保存 ${_cacheDaysLabel(days)} · 上限 ${_cacheMbLabel(mb)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
+          ),
+          expanded: _expandedManageSub == 'cache',
+          onToggle: () {
+            final opening = _expandedManageSub != 'cache';
+            setState(() {
+              _expandedManageSub = opening ? 'cache' : null;
+              _expandedCacheSub = null;
+            });
+            if (opening) _measureCache();
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                child: Text(
+                  _t('기한이 지나면 자동으로 삭제되고, 한도를 넘으면 가장 오래된 캐시부터 삭제돼요',
+                      'Expired cache is deleted automatically; oldest files are removed first when over the limit',
+                      '超过期限将自动删除，超出上限时从最早的缓存开始删除',
+                      '期限が過ぎると自動削除され、上限を超えると最も古いキャッシュから削除されます'),
+                  style: TextStyle(fontSize: 12.5, height: 1.4, color: cs.onSurfaceVariant),
+                ),
+              ),
+              _nestedExpandRow(
+                indent: 14,
+                icon: Icons.schedule_outlined,
+                title: _t('보관 기한', 'Retention Period', '保留期限', '保存期間'),
+                subtitle: _cacheDaysLabel(days),
+                expanded: _expandedCacheSub == 'days',
+                onToggle: () => setState(() => _expandedCacheSub = _expandedCacheSub == 'days' ? null : 'days'),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 0, 12, 6),
-                      child: Row(
-                        children: [
-                          Icon(Icons.cleaning_services_outlined, size: 22, color: cs.onSurface),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _t('임시 캐시 설정', 'Temporary Cache Settings', '临时缓存设置', '一時キャッシュ設定'),
-                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            icon: const Icon(Icons.close_rounded, size: 20),
-                          ),
-                        ],
+                    for (final d in const [7, 14, 30, 90, 0]) ...[
+                      if (d != 7) Divider(height: 1, indent: 12, endIndent: 12, color: cs.outlineVariant.withValues(alpha: 0.4)),
+                      _subChoiceRow(
+                        indent: 14,
+                        label: _cacheDaysLabel(d),
+                        selected: days == d,
+                        onTap: () async {
+                          await StorageService.setCacheMaxDays(d);
+                          await _measureCache();
+                          if (mounted) setState(() => _expandedCacheSub = null);
+                        },
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+                    ],
+                  ],
+                ),
+              ),
+              _nestedExpandRow(
+                indent: 14,
+                icon: Icons.storage_outlined,
+                title: _t('최대 용량 한도', 'Maximum Size Limit', '最大容量上限', '最大容量上限'),
+                subtitle: _cacheMbLabel(mb),
+                expanded: _expandedCacheSub == 'mb',
+                onToggle: () => setState(() => _expandedCacheSub = _expandedCacheSub == 'mb' ? null : 'mb'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final m in const [100, 300, 500, 1024, 0]) ...[
+                      if (m != 100) Divider(height: 1, indent: 12, endIndent: 12, color: cs.outlineVariant.withValues(alpha: 0.4)),
+                      _subChoiceRow(
+                        indent: 14,
+                        label: _cacheMbLabel(m),
+                        selected: mb == m,
+                        onTap: () async {
+                          await StorageService.setCacheMaxMb(m);
+                          await _measureCache();
+                          if (mounted) setState(() => _expandedCacheSub = null);
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Divider(height: 1, indent: 14, endIndent: 14, color: cs.outlineVariant.withValues(alpha: 0.4)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 8, 6),
+                child: Row(
+                  children: [
+                    Expanded(
                       child: Text(
-                        _t('기한이 지나면 자동으로 삭제되고, 한도를 넘으면 가장 오래된 캐시부터 삭제돼요',
-                            'Expired cache is deleted automatically; oldest files are removed first when over the limit',
-                            '超过期限将自动删除，超出上限时从最早的缓存开始删除',
-                            '期限が過ぎると自動削除され、上限を超えると最も古いキャッシュから削除されます'),
-                        style: TextStyle(fontSize: 13, height: 1.4, color: cs.onSurfaceVariant),
+                        _cacheBytes == null
+                            ? _t('임시 파일 계산 중…', 'Calculating…', '计算中…', '計算中…')
+                            : _t('현재 임시 파일 ${_fmtBytes(_cacheBytes!)}', 'Current cache ${_fmtBytes(_cacheBytes!)}', '当前缓存 ${_fmtBytes(_cacheBytes!)}', '現在のキャッシュ ${_fmtBytes(_cacheBytes!)}'),
+                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
                       ),
                     ),
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-                      leading: Icon(Icons.schedule_outlined, size: 21, color: cs.onSurface),
-                      title: Text(_t('보관 기한', 'Retention Period', '保留期限', '保存期間'), style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-                      subtitle: Text(_cacheDaysLabel(days), style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant)),
-                      trailing: Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-                      onTap: () async {
-                        final v = await showChoiceSheet<int>(
-                          context: ctx,
-                          title: _t('보관 기한', 'Retention Period', '保留期限', '保存期間'),
-                          titleIcon: Icon(Icons.schedule_outlined, size: 21, color: cs.onSurface),
-                          options: [
-                            ChoiceOption(7, _cacheDaysLabel(7)),
-                            ChoiceOption(14, _cacheDaysLabel(14)),
-                            ChoiceOption(30, _cacheDaysLabel(30)),
-                            ChoiceOption(90, _cacheDaysLabel(90)),
-                            ChoiceOption(0, _cacheDaysLabel(0)),
-                          ],
-                          current: days,
-                          centered: true,
-                        );
-                        if (v == null) return;
-                        await StorageService.setCacheMaxDays(v);
-                        await _measureCache();
-                        refreshAll();
-                      },
-                    ),
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-                      leading: Icon(Icons.storage_outlined, size: 21, color: cs.onSurface),
-                      title: Text(_t('최대 용량 한도', 'Maximum Size Limit', '最大容量上限', '最大容量上限'), style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
-                      subtitle: Text(_cacheMbLabel(mb), style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant)),
-                      trailing: Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-                      onTap: () async {
-                        final v = await showChoiceSheet<int>(
-                          context: ctx,
-                          title: _t('최대 용량 한도', 'Maximum Size Limit', '最大容量上限', '最大容量上限'),
-                          titleIcon: Icon(Icons.storage_outlined, size: 21, color: cs.onSurface),
-                          options: [
-                            ChoiceOption(100, _cacheMbLabel(100)),
-                            ChoiceOption(300, _cacheMbLabel(300)),
-                            ChoiceOption(500, _cacheMbLabel(500)),
-                            ChoiceOption(1024, _cacheMbLabel(1024)),
-                            ChoiceOption(0, _cacheMbLabel(0)),
-                          ],
-                          current: mb,
-                          centered: true,
-                        );
-                        if (v == null) return;
-                        await StorageService.setCacheMaxMb(v);
-                        await _measureCache();
-                        refreshAll();
-                      },
-                    ),
-                    const Divider(height: 16, indent: 22, endIndent: 22),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 2),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _cacheBytes == null
-                                  ? _t('임시 파일 계산 중…', 'Calculating…', '计算中…', '計算中…')
-                                  : _t('현재 임시 파일 ${_fmtBytes(_cacheBytes!)}', 'Current cache ${_fmtBytes(_cacheBytes!)}', '当前缓存 ${_fmtBytes(_cacheBytes!)}', '現在のキャッシュ ${_fmtBytes(_cacheBytes!)}'),
-                              style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              await _clearCache();
-                              refreshAll();
-                            },
-                            child: Text(_t('지금 비우기', 'Clear Now', '立即清除', '今すぐ削除'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                          ),
-                        ],
-                      ),
+                    TextButton(
+                      onPressed: _clearCache,
+                      child: Text(_t('지금 비우기', 'Clear Now', '立即清除', '今すぐ削除'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+        // 7. 데이터 지우기
+        InkWell(
+          onTap: _clearData,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 11, 16, 14),
+            child: Row(
+              children: [
+                const Icon(Icons.delete_forever_outlined, size: 21, color: Colors.redAccent),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_t('데이터 지우기', 'Clear Data', '清除数据', 'データを削除'),
+                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.redAccent)),
+                      Text(_t('앱 안의 파일·메모·설정을 지우고 처음 상태로 되돌려요', 'Resets the app to how it was when first installed', '删除应用内文件·笔记·设置并恢复初始状态', 'アプリ内のデータを消して初期状態に戻します'),
+                          style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+              ],
             ),
-          );
-        },
-      ),
+          ),
+        ),
+      ],
     );
   }
 
-  /// 성능 및 배터리 설정 창 (컴팩트·와이드 모두 가운데 팝업 창)
-  Future<void> _openPerformanceSheet() async {
-    await _measureCache();
-    if (!mounted) return;
-    await showPopDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final cs = Theme.of(ctx).colorScheme;
-          void refresh() {
-            if (ctx.mounted) setSheetState(() {});
-            if (mounted) setState(() {});
-          }
+  bool get _isViewModeDefault =>
+      _viewMode == 'list' &&
+      !StorageService.listSwipeOff.value &&
+      !_hideThumbs &&
+      !_hideExt &&
+      !_hideGroup &&
+      !_hidePages;
 
-          Widget row({
-            IconData? icon,
-            Widget? leading,
-            required String title,
-            required String subtitle,
-            VoidCallback? onTap,
-            Widget? trailing,
-            Color? titleColor,
-          }) {
-            return ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
-              leading: leading ?? Icon(icon, size: 22, color: titleColor ?? cs.onSurface),
-              title: Text(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: titleColor)),
-              subtitle: Text(subtitle, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
-              trailing: trailing ?? Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-              onTap: onTap,
-            );
-          }
+  Future<void> _resetViewModeSettings() async {
+    final ok = await confirmResetDialog(
+      context,
+      title: _t('설정 초기화', 'Reset Settings', '重置设置', '設定をリセット'),
+      message: _t('현재 설정을 기본값으로 되돌릴까요?', 'Reset the current settings to default?', '要将当前设置恢复为默认值吗？', '現在の設定を初期値に戻しますか？'),
+      cancelLabel: _t('취소', 'Cancel', '取消', 'キャンセル'),
+      resetLabel: _t('초기화', 'Reset', '重置', 'リセット'),
+    );
+    if (!ok || !mounted) return;
+    if (_viewMode != 'list') {
+      setState(() => _viewMode = 'list');
+      await widget.onChangeViewMode('list');
+    }
+    if (StorageService.listSwipeOff.value) await StorageService.setListSwipeOff(false);
+    if (_hideThumbs) {
+      setState(() => _hideThumbs = false);
+      await widget.onChangeHideThumbnails?.call(false);
+    }
+    if (_hideExt) {
+      setState(() => _hideExt = false);
+      await widget.onChangeHideExtension(false);
+    }
+    if (_hideGroup) {
+      setState(() => _hideGroup = false);
+      await widget.onChangeHideGroupName?.call(false);
+    }
+    if (_hidePages) {
+      setState(() => _hidePages = false);
+      await widget.onChangeHidePageCount?.call(false);
+    }
+    if (mounted) setState(() {});
+  }
 
-          final rr = StorageService.refreshRateMode.value;
-          final rq = StorageService.renderQuality.value;
-          final snapOff = StorageService.pageSnapshotOff.value;
-          final oled = StorageService.pureBlackDark.value;
-          final animOff = Anim.off.value;
-
-          return Dialog(
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: 460, maxHeight: MediaQuery.sizeOf(ctx).height * 0.82),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: 64,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 12, 12, 0),
-                      child: Row(
-                        children: [
-                          BatteryLeafIcon(size: 23, color: cs.onSurface),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              _t('관리', 'Manage', '管理', '管理'),
-                              style: (Theme.of(ctx).textTheme.titleLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            icon: const Icon(Icons.close_rounded, size: 20),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: 16),
-                      children: [
-                        // 주사율 조절: 설정 변경 시 아이콘만 바뀌고 문구 앞 이름 생략
-                        row(
-                          icon: _refreshRateIcon(rr),
-                          title: _t('주사율 조절', 'Refresh Rate', '刷新率调节', 'リフレッシュレート'),
-                          subtitle: _t('주사율이 낮을수록 배터리 소모량이 줄어요', 'Lower refresh rate reduces battery usage', '刷新率越低，耗电量越少', 'リフレッシュレートが低いほど電池消費が減ります'),
-                          onTap: () => _pickRefreshRate(refresh),
-                        ),
-                        // 문서 렌더링 화질: 설정 변경 시 아이콘만 바뀌고 문구 앞 이름 생략
-                        row(
-                          icon: _renderQualityIcon(rq),
-                          title: _t('문서 렌더링 화질', 'Document Render Quality', '文档渲染画质', '文書レンダリング画質'),
-                          subtitle: _t('화질을 낮추면 배터리와 메모리 사용이 줄어요', 'Lower quality uses less battery and memory', '降低画质可减少耗电和内存占用', '画質を下げると電池とメモリ消費を抑えます'),
-                          onTap: () => _pickRenderQuality(refresh),
-                        ),
-                        row(
-                          icon: Icons.photo_camera_back_outlined,
-                          title: _t('페이지 전환 스냅샷 끄기', 'Turn Off Page Turn Snapshots', '关闭翻页快照', 'ページ切替スナップショットをオフ'),
-                          subtitle: _t('페이지 미리 찍기를 꺼서 배터리와 CPU 부하가 줄어요', 'Skips page pre-capture to reduce battery and CPU load', '关闭页面预截图以降低耗电和 CPU 负载', 'ページの事前キャプチャをオフにして電池とCPU負荷を抑えます'),
-                          onTap: () async {
-                            await StorageService.setPageSnapshotOff(!snapOff);
-                            refresh();
-                          },
-                          trailing: Switch(
-                            value: snapOff,
-                            onChanged: (v) async {
-                              await StorageService.setPageSnapshotOff(v);
-                              refresh();
-                            },
-                          ),
-                        ),
-                        row(
-                          icon: Icons.contrast_outlined,
-                          title: _t('순수 검정 다크 모드', 'Pure Black Dark Mode', '纯黑深色模式', 'ピュアブラックダークモード'),
-                          subtitle: _t('다크 모드 배경을 완전한 검정색으로 바꿔 배터리 소모량이 줄어요', 'Uses pure black backgrounds in dark mode to reduce battery usage', '将深色模式背景改为纯黑以减少耗电量', 'ダークモードの背景を完全な黒にして電池消費を抑えます'),
-                          onTap: () async {
-                            await StorageService.setPureBlackDark(!oled);
-                            refresh();
-                          },
-                          trailing: Switch(
-                            value: oled,
-                            onChanged: (v) async {
-                              await StorageService.setPureBlackDark(v);
-                              refresh();
-                            },
-                          ),
-                        ),
-                        row(
-                          icon: Icons.motion_photos_off_outlined,
-                          title: _t('애니메이션 끄기', 'Turn Off Animations', '关闭动画', 'アニメーションをオフ'),
-                          subtitle: _t('애니메이션을 끄면 화면 버벅임과 빠른 반응 속도에 도움이 돼요', 'Reduces stutter and improves responsiveness', '关闭动画可减少卡顿并提升响应速度', 'アニメーションをオフにするとカクつきが減り反応が速くなります'),
-                          onTap: () async {
-                            await StorageService.setAnimOff(!animOff);
-                            refresh();
-                          },
-                          trailing: Switch(
-                            value: animOff,
-                            onChanged: (v) async {
-                              await StorageService.setAnimOff(v);
-                              refresh();
-                            },
-                          ),
-                        ),
-                        const Divider(height: 16, indent: 20, endIndent: 20),
-                        row(
-                          icon: Icons.cleaning_services_outlined,
-                          title: _t('임시 캐시 설정', 'Temporary Cache', '临时缓存设置', '一時キャッシュ設定'),
-                          subtitle: _t(
-                            '보관 ${_cacheDaysLabel(StorageService.cacheMaxDays.value)} · 한도 ${_cacheMbLabel(StorageService.cacheMaxMb.value)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
-                            'Keep ${_cacheDaysLabel(StorageService.cacheMaxDays.value)} · Limit ${_cacheMbLabel(StorageService.cacheMaxMb.value)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
-                            '保留 ${_cacheDaysLabel(StorageService.cacheMaxDays.value)} · 上限 ${_cacheMbLabel(StorageService.cacheMaxMb.value)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
-                            '保存 ${_cacheDaysLabel(StorageService.cacheMaxDays.value)} · 上限 ${_cacheMbLabel(StorageService.cacheMaxMb.value)}${_cacheBytes == null ? '' : ' (${_fmtBytes(_cacheBytes!)})'}',
-                          ),
-                          onTap: () => _openCachePolicySheet(refresh),
-                        ),
-                        row(
-                          icon: Icons.delete_forever_outlined,
-                          title: _t('데이터 지우기', 'Clear Data', '清除数据', 'データを削除'),
-                          subtitle: _t('앱 안의 파일·메모·설정을 지우고 처음 상태로 되돌려요', 'Resets the app to how it was when first installed', '删除应用内文件·笔记·设置并恢复初始状态', 'アプリ内のデータを消して初期状態に戻します'),
-                          titleColor: Colors.redAccent,
-                          onTap: _clearData,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+  Widget _buildViewModeContent() {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 4, 10, 0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: cs.onSurface,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: const Size(0, 34),
+                ),
+                icon: const Icon(Icons.restart_alt_rounded, size: 19),
+                onPressed: _isViewModeDefault ? null : _resetViewModeSettings,
+                label: Text(_t('초기화', 'Reset', '重置', 'リセット'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               ),
-            ),
-          );
-        },
-      ),
+            ],
+          ),
+        ),
+        _subChoiceRow(
+          icon: Icons.view_list_rounded,
+          label: _viewModeLabel('list'),
+          selected: _viewMode == 'list',
+          onTap: () async {
+            if (_viewMode == 'list') return;
+            setState(() => _viewMode = 'list');
+            await widget.onChangeViewMode('list');
+          },
+        ),
+        Divider(height: 1, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+        _subChoiceRow(
+          icon: Icons.grid_view_rounded,
+          label: _viewModeLabel('grid'),
+          selected: _viewMode == 'grid',
+          onTap: () async {
+            if (_viewMode == 'grid') return;
+            setState(() => _viewMode = 'grid');
+            await widget.onChangeViewMode('grid');
+          },
+        ),
+        Divider(height: 8, indent: 18, endIndent: 18, color: cs.outlineVariant.withValues(alpha: 0.45)),
+        if (_viewMode == 'list')
+          _subToggleRow(
+            icon: Icons.swipe_outlined,
+            label: _t('밀어서 즐겨찾기·삭제 끄기', 'Turn off swipe actions', '关闭滑动收藏·删除', 'スワイプでお気に入り・削除をオフ'),
+            subtitle: _t('파일을 옆으로 밀어도 즐겨찾기·휴지통 이동을 하지 않아요', 'Swiping a file no longer bookmarks or trashes it', '左右滑动文件不再收藏或移至回收站', 'ファイルを横にスワイプしてもお気に入り・ゴミ箱移動をしません'),
+            value: StorageService.listSwipeOff.value,
+            onChanged: (v) async {
+              await StorageService.setListSwipeOff(v);
+              if (mounted) setState(() {});
+            },
+          ),
+        if (_viewMode == 'grid')
+          _subToggleRow(
+            icon: Icons.hide_image_outlined,
+            label: _t('표지 그림 끄기', 'Hide covers', '隐藏封面', '表紙を隠す'),
+            subtitle: _t('표지 대신 파일 아이콘만', 'Show file icons only', '只显示文件图标', 'ファイルアイコンのみ'),
+            value: _hideThumbs,
+            onChanged: (v) async {
+              setState(() => _hideThumbs = v);
+              await widget.onChangeHideThumbnails?.call(v);
+            },
+          ),
+        _subToggleRow(
+          icon: Icons.visibility_off_outlined,
+          label: _t('파일 형식 숨기기', 'Hide file type', '隐藏文件类型', 'ファイル形式を隠す'),
+          subtitle: _t('.docx, .pdf 등', '.docx, .pdf, etc', '.docx、.pdf 等', '.docx、.pdf など'),
+          value: _hideExt,
+          onChanged: (v) async {
+            setState(() => _hideExt = v);
+            await widget.onChangeHideExtension(v);
+          },
+        ),
+        _subToggleRow(
+          icon: Icons.label_off_outlined,
+          label: _t('그룹 이름 숨기기', 'Hide group name', '隐藏分组名称', 'グループ名を隠す'),
+          subtitle: _t('파일 아래 [그룹 이름]', '[Group] under each file', '文件下方的 [分组]', 'ファイルの下の [グループ]'),
+          value: _hideGroup,
+          onChanged: (v) async {
+            setState(() => _hideGroup = v);
+            await widget.onChangeHideGroupName?.call(v);
+          },
+        ),
+        _subToggleRow(
+          iconWidget: _SlashedPagesIcon(size: 19, color: cs.onSurfaceVariant),
+          label: _t('페이지 수 숨기기', 'Hide page count', '隐藏页数', 'ページ数を隠す'),
+          subtitle: _t('파일 아래 (페이지 수)', 'Under each file (page count)', '文件下方的页数', 'ファイルの下のページ数'),
+          value: _hidePages,
+          onChanged: (v) async {
+            setState(() => _hidePages = v);
+            await widget.onChangeHidePageCount?.call(v);
+          },
+        ),
+        const SizedBox(height: 6),
+      ],
     );
   }
 
@@ -761,12 +900,32 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
+  Widget _dimWrap(Widget child) {
+    if (_expandedSection == null) return child;
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final Color scrim = Colors.black.withValues(alpha: dark ? 0.45 : 0.24);
+    return Stack(
+      children: [
+        IgnorePointer(child: child),
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _closeExpanded,
+            child: ColoredBox(color: scrim),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _section(String text) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurfaceVariant),
+    return _dimWrap(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
       ),
     );
   }
@@ -780,238 +939,344 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     Widget? leading,
   }) {
     final cs = Theme.of(context).colorScheme;
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-      leading: leading ?? Icon(icon, size: 23, color: cs.onSurface),
-      title: Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
-      subtitle: subtitle == null ? null : Text(subtitle, style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant)),
-      trailing: trailing ?? Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
-      onTap: onTap,
+    return _dimWrap(
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+        leading: leading ?? Icon(icon, size: 23, color: cs.onSurface),
+        title: Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+        subtitle: subtitle == null ? null : Text(subtitle, style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant)),
+        trailing: trailing ?? Icon(Icons.chevron_right, color: cs.onSurfaceVariant),
+        onTap: onTap,
+      ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// 인라인 펼침 설정 항목: 누르면 화살표가 아래로 회전하며 바로 아래에 하위 버튼이 펼쳐지고,
+  /// 이 항목과 하위 버튼 외의 화면은 살짝 어두워지며 어두운 영역이나 상위 버튼을 다시 누르면 닫힘.
+  Widget _expandableItem({
+    required String sectionKey,
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    Widget? leading,
+    required Widget Function() bodyBuilder,
+  }) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: widget.asSheet
-          // 창으로 띄울 때: 맨 위 회색 막대 + 제목까지 간격 (밑에서 올라오는 모든 창과 같게), 그 아래 [설정 아이콘 앱 설정]
-          ? PreferredSize(
-              preferredSize: const Size.fromHeight(10 + 4 + 22 + 48),
-              child: Material(
-                color: Theme.of(context).appBarTheme.backgroundColor ?? cs.surface,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SheetGrip(below: 22),
-                    SizedBox(
-                      height: 48,
-                      // 설정 아이콘 + 앱 설정 (창은 끌어 내리거나 뒤로 가기로 닫음). 아이콘·제목은 아래 줄들과 같은 자리
-                      child: Row(children: [
-                        const SizedBox(width: 24),
-                        Icon(Icons.settings_outlined, size: 23, color: cs.onSurface),
-                        const SizedBox(width: 17),
-                        Text(_t('설정', 'Settings', '设置', '設定'),
-                            style: (Theme.of(context).textTheme.titleLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800)),
-                      ]),
-                    ),
-                  ],
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final bool expanded = _expandedSection == sectionKey;
+    final bool otherExpanded = _expandedSection != null && !expanded;
+
+    final Widget headerTile = ListTile(
+      contentPadding: EdgeInsets.symmetric(horizontal: expanded ? 18 : 24, vertical: 4),
+      leading: leading ?? Icon(icon, size: 23, color: cs.onSurface),
+      title: Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700)),
+      subtitle: subtitle == null ? null : Text(subtitle, style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant)),
+      trailing: AnimatedRotation(
+        turns: expanded ? 0.25 : 0.0,
+        duration: Anim.ms(220),
+        curve: Curves.easeOutCubic,
+        child: Icon(Icons.chevron_right, color: expanded ? cs.onSurface : cs.onSurfaceVariant),
+      ),
+      onTap: () => _toggleSection(sectionKey),
+    );
+
+    if (otherExpanded) {
+      return _dimWrap(headerTile);
+    }
+
+    return AnimatedContainer(
+      duration: Anim.ms(220),
+      curve: Curves.easeOutCubic,
+      margin: expanded ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6) : EdgeInsets.zero,
+      decoration: expanded
+          ? BoxDecoration(
+              color: dark ? cs.surfaceContainerHigh : cs.surface,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
                 ),
-              ),
+              ],
             )
-          : AppBar(title: Text(_t('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800))),
-      body: SafeArea(
-        top: !widget.asSheet,
-        child: ListView(
-          controller: widget.scrollController,
-          physics: widget.scrollPhysics,
-          padding: const EdgeInsets.only(bottom: 16),
+          : const BoxDecoration(color: Colors.transparent),
+      clipBehavior: expanded ? Clip.antiAlias : Clip.none,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _section(_t('일반', 'General', '通用', '一般')),
-            // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
-            _item(
-              icon: Icons.dashboard_customize_outlined,
-              leading: _StyleCircleGridIcon(size: 23, color: cs.onSurface),
-              title: _t('스타일', 'Style', '样式', 'スタイル'),
-              subtitle: _styleLabel(StorageService.appStyle.value),
-              onTap: _pickStyle,
-            ),
-            _item(
-              icon: _themeIcon(_themeMode),
-              title: _t('테마', 'Theme', '主题', 'テーマ'),
-              subtitle: _themeLabel(_themeMode),
-              onTap: _pickTheme,
-            ),
-            _item(
-              icon: Icons.language,
-              leading: const LanguageGlyphIcon(size: 23),
-              title: _t('언어', 'Language', '语言', '言語'),
-              subtitle: languageOptionLabel(_langSetting),
-              onTap: _pickLanguage,
-            ),
-            // 잠금: 기존 자물쇠에서 안쪽 동그라미만 뺀 아이콘
-            _item(
-              icon: Icons.lock_outline,
-              leading: CleanLockIcon(size: 23, color: cs.onSurface),
-              title: _t('잠금', 'Lock', '锁定', 'ロック'),
-              subtitle: _t('앱·파일을 잠글 수 있어요', 'Lock your app and files', '可以锁定应用和文件', 'アプリ・ファイルをロックできます'),
-              onTap: () async {
-                await Navigator.of(context).push(PushAsideRoute(builder: (_) => PrivacyLockScreen(t: _t)));
-                if (mounted) setState(() {});
-              },
-            ),
-            // 관리: 배터리 안 절전 나뭇잎 아이콘
-            _item(
-              icon: Icons.battery_saver_outlined,
-              leading: BatteryLeafIcon(size: 23, color: cs.onSurface),
-              title: _t('관리', 'Manage', '管理', '管理'),
-              subtitle: _t('주사율·화질·절전·애니메이션·캐시 관리', 'Refresh rate, quality, power saving, animations & cache', '刷新率·画质·省电·动画·缓存管理', 'リフレッシュレート・画質・省電力・アニメ・キャッシュ'),
-              onTap: _openPerformanceSheet,
-            ),
-            // 파일: 파일 목록·여는 방식에 관한 설정
-            _section(_t('파일', 'Files', '文件', 'ファイル')),
-            _item(
-              icon: _viewMode == 'grid' ? Icons.grid_view_rounded : Icons.view_list_rounded,
-              title: _t('파일 표시 방식', 'Bookshelf View Mode', '文件显示样式', 'ファイル表示形式'),
-              // 지금 방식 + 형식 숨김 여부
-              subtitle: [
-                _viewModeLabel(_viewMode),
-                if (_hideExt) _t('형식 숨김', 'extensions hidden', '隐藏扩展名', '形式を隠す'),
-                if (_hideGroup) _t('그룹 숨김', 'groups hidden', '隐藏分组', 'グループを隠す'),
-              ].join(' · '),
-              onTap: _pickViewMode,
-            ),
-
-            _item(
-              icon: Icons.bookmark_added_outlined,
-              title: _t('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'),
-              subtitle: _t('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます'),
-              onTap: () => _setRememberPage(!_rememberPage),
-              trailing: Switch(value: _rememberPage, onChanged: _setRememberPage),
-            ),
-            _item(
-              icon: Icons.grid_view_outlined,
-              title: _t('탭 영역', 'Tap Zones', '点击区域', 'タップ領域'),
-              subtitle: _t('영역별로 눌렀을 때의 동작을 정해요', 'Set what tapping each area does', '设置点击各区域时的操作', 'エリアごとのタップ時の動作を決めます'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => TapZoneScreen(t: _t))),
-            ),
-            // 파일 탐색·글꼴 찾기가 찾아볼 폴더 (사용자가 고른 폴더만 읽음)
-            _item(
-              icon: Icons.folder_open_outlined,
-              title: _t('탐색할 폴더', 'Folders to Search', '要查找的文件夹', '探すフォルダ'),
-              subtitle: _scanFolderCount == 0
-                  ? _t('파일 탐색·글꼴 찾기가 찾을 폴더', 'Where Find Files and Find Fonts search', '查找文件·查找字体的位置', 'ファイル検索・フォント検索が探すフォルダ')
-                  : _t('폴더 $_scanFolderCount개', '$_scanFolderCount folder(s)', '$_scanFolderCount 个文件夹', 'フォルダ $_scanFolderCount 個'),
-              onTap: () async {
-                await Navigator.of(context).push(PushAsideRoute(builder: (_) => ScanFoldersScreen(appLang: _lang)));
-                _countScanFolders();
-              },
-            ),
-            // (스크롤 보기는 이제 문서 화면 안에서 바로 보여 주므로 미리 준비·준비 완료 알림 설정이 필요 없음)
-            _section(_t('글꼴', 'Fonts', '字体', 'フォント')),
-            _item(
-              icon: Icons.description_outlined,
-              leading: const DocPairIcon(size: 25),
-              title: _t('한글·워드 글꼴', 'HWP·Word Fonts', 'HWP·Word 字体', 'HWP・Wordフォント'),
-              subtitle: _t('문서 글꼴', 'Document fonts', '文档字体', '文書フォント'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => UserFontsScreen(t: _t, category: 'doc'))),
-            ),
-            _item(
-              icon: Icons.font_download_outlined,
-              title: _t('앱 글꼴', 'App Font', '应用字体', 'アプリのフォント'),
-              subtitle: _t('메뉴·목록·설정 화면 글꼴', 'Font for menus, lists and settings', '菜单、列表、设置的字体', 'メニュー・一覧・設定のフォント'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => UserFontsScreen(t: _t, category: 'app'))),
-            ),
-            _item(
-              icon: Icons.menu_book_outlined,
-              leading: FileTypeIcon(ext: 'epub', size: 24, color: Theme.of(context).colorScheme.onSurface),
-              title: _t('EPUB 글꼴', 'EPUB Font', 'EPUB字体', 'EPUBフォント'),
-              subtitle: _t('EPUB 책 본문 글꼴', 'Font for EPUB book text', 'EPUB正文字体', 'EPUB本文のフォント'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => UserFontsScreen(t: _t, category: 'epub'))),
-            ),
-            // 데이터: 캐시 지우기 · 데이터 지우기
-            // 프로: 이리ERI 프로 안내와 유료 기능 숨기기
-            _section(_t('프로', 'Pro', '专业版', 'プロ')),
-            // 이리ERI 프로: 유료 기능과 무료 제공 기간 안내
-            _item(
-              icon: Icons.workspace_premium_outlined,
-              leading: SimpleCrownIcon(size: 23, color: cs.onSurface),
-              title: _t('이리ERI 프로', '이리ERI Pro', '이리ERI 专业版', '이리ERI プロ'),
-              subtitle: Pro.freePeriod
-                  ? _t('2027년 유료 출시 전까지 무료로 쓸 수 있어요', 'Free to use until the paid launch in 2027', '在2027年付费版推出前可免费使用', '2027年の有料リリース前まで無料で使えます')
-                  : _t('업데이트하면 구매할 수 있어요', 'Update the app to buy it', '更新应用后即可购买', 'アップデートすると購入できます'),
-              onTap: () async {
-                await Navigator.of(context).push(PushAsideRoute(builder: (_) => ProScreen(lang: _lang)));
-                if (mounted) setState(() {});
-              },
-            ),
-            // 유료 기능 숨기기: 파일 추가 메뉴에서 스캔·합치기를 감춤 (무료 제공 기간에는 쓸 수 없음 — 유료 기능이 항상 보임)
-            ValueListenableBuilder<bool>(
-              valueListenable: Pro.hidePaid,
-              builder: (context, _, _) {
-                final bool locked = !Pro.canHidePaid;
-                final bool hide = Pro.hidesPaid;
-                return _item(
-                  icon: Icons.visibility_off_outlined,
-                  title: _t('유료 기능 숨기기', 'Hide Paid Features', '隐藏付费功能', '有料機能を隠す'),
-                  subtitle: locked
-                      ? _t('무료 제공 기간에는 유료 기능이 모두 보여요', 'All paid features are shown during the free period', '免费提供期间付费功能全部显示', '無料提供期間中は有料機能がすべて表示されます')
-                      : _t('파일 추가 메뉴에서 스캔·PDF 합치기·이미지 합치기를 숨겨요', 'Hides Scan, Merge PDFs and Merge Images in the Add Files menu',
-                          '在添加文件菜单中隐藏扫描、合并 PDF 和合并图片', 'ファイル追加メニューでスキャン・PDF結合・画像結合を隠します'),
-                  onTap: locked ? null : () => Pro.setHidePaid(!hide),
-                  trailing: Switch(value: hide, onChanged: locked ? null : Pro.setHidePaid),
-                );
-              },
-            ),
-
-            _section(_t('도움말', 'Help', '帮助', 'ヘルプ')),
-            _item(
-              icon: Icons.lightbulb_outline,
-              title: _t('가이드', 'Guide', '指南', 'ガイド'),
-              subtitle: _t('예시 화면에서 단추를 하나씩 알려 줘요', 'Explains each button on a sample screen', '在示例画面上逐个介绍按钮', '見本の画面でボタンを一つずつ説明します'),
-              onTap: () => widget.onOpenGuide(_lang),
-            ),
-            _item(
-              icon: Icons.help_outline,
-              title: _t('자주 묻는 질문', 'FAQ', '常见问题', 'よくある質問'),
-              subtitle: _t('지원 형식, 요금, 파일 추가 방식 등', 'Supported formats, pricing, how files are added and more', '支持的格式、费用、文件添加方式等', '対応形式、料金、ファイルの追加方法など'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => FaqScreen(lang: _lang))),
-            ),
-            _item(
-              icon: Icons.mail_outline,
-              title: _t('문의하기', 'Contact Us', '联系我们', 'お問い合わせ'),
-              subtitle: ContactScreen.supportEmail,
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => ContactScreen(lang: _lang))),
-            ),
-            _item(
-              icon: Icons.rate_review_outlined,
-              title: _t('리뷰 남기기', 'Write a Review', '撰写评价', 'レビューを書く'),
-              subtitle: _t('Google Play 스토어에 리뷰를 남겨요', 'Leave a review on the Google Play Store', '在 Google Play 商店留下评价', 'Google Play ストアにレビューを書きます'),
-              // 보류: 스토어에 앱이 올라가면 이리ERI의 Google Play 페이지를 열도록 연결
-              onTap: () {},
-            ),
-            _item(
-              icon: Icons.gavel_outlined,
-              title: _t('이용 약관', 'Terms of Service', '使用条款', '利用規約'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => LegalScreen(doc: LegalDoc.terms, lang: _lang))),
-            ),
-            _item(
-              icon: Icons.privacy_tip_outlined,
-              title: _t('개인정보 처리방침', 'Privacy Policy', '隐私政策', 'プライバシーポリシー'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => LegalScreen(doc: LegalDoc.privacy, lang: _lang))),
-            ),
-            _item(
-              icon: Icons.article_outlined,
-              title: _t('오픈소스 라이선스', 'Open Source Licenses', '开源许可', 'オープンソースライセンス'),
-              onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => LicensesScreen(appLang: _lang))),
+            headerTile,
+            AnimatedSize(
+              duration: Anim.ms(240),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: expanded
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant.withValues(alpha: 0.55)),
+                        bodyBuilder(),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
             ),
           ],
         ),
       ),
     );
   }
-}
 
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final bool anyExpanded = _expandedSection != null;
+    final Color scrim = Colors.black.withValues(alpha: dark ? 0.45 : 0.24);
+    final Color baseSurface = Theme.of(context).scaffoldBackgroundColor;
+    final Color effectiveBg = anyExpanded ? Color.alphaBlend(scrim, baseSurface) : baseSurface;
+
+    final Widget headerBar = widget.asSheet
+        ? Material(
+            color: Theme.of(context).appBarTheme.backgroundColor ?? cs.surface,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SheetGrip(below: 22),
+                SizedBox(
+                  height: 48,
+                  child: Row(children: [
+                    const SizedBox(width: 24),
+                    Icon(Icons.settings_outlined, size: 23, color: cs.onSurface),
+                    const SizedBox(width: 17),
+                    Text(_t('설정', 'Settings', '设置', '設定'),
+                        style: (Theme.of(context).textTheme.titleLarge ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+              ],
+            ),
+          )
+        : AppBar(title: Text(_t('설정', 'Settings', '设置', '設定'), style: const TextStyle(fontWeight: FontWeight.w800)));
+
+    final PreferredSizeWidget appBar = PreferredSize(
+      preferredSize: Size.fromHeight(widget.asSheet ? (10 + 4 + 22 + 48) : kToolbarHeight),
+      child: Stack(
+        children: [
+          headerBar,
+          if (anyExpanded)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _closeExpanded,
+                child: ColoredBox(color: scrim),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return PopScope(
+      canPop: !anyExpanded,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && anyExpanded) _closeExpanded();
+      },
+      child: Scaffold(
+        backgroundColor: effectiveBg,
+        appBar: appBar,
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: anyExpanded ? _closeExpanded : null,
+          child: SafeArea(
+            top: !widget.asSheet,
+            child: ListView(
+              controller: widget.scrollController,
+              physics: widget.scrollPhysics,
+              padding: const EdgeInsets.only(bottom: 16),
+              children: [
+                _section(_t('일반', 'General', '通用', '一般')),
+                // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
+                _expandableItem(
+                  sectionKey: 'style',
+                  icon: Icons.dashboard_customize_outlined,
+                  leading: _StyleCircleGridIcon(size: 23, color: cs.onSurface),
+                  title: _t('스타일', 'Style', '样式', 'スタイル'),
+                  subtitle: _styleLabel(StorageService.appStyle.value),
+                  bodyBuilder: _buildStyleContent,
+                ),
+                _expandableItem(
+                  sectionKey: 'theme',
+                  icon: _themeIcon(_themeMode),
+                  title: _t('테마', 'Theme', '主题', 'テーマ'),
+                  subtitle: _themeLabel(_themeMode),
+                  bodyBuilder: _buildThemeContent,
+                ),
+                _expandableItem(
+                  sectionKey: 'lang',
+                  icon: Icons.language,
+                  leading: const LanguageGlyphIcon(size: 23),
+                  title: _t('언어', 'Language', '语言', '言語'),
+                  subtitle: languageOptionLabel(_langSetting),
+                  bodyBuilder: _buildLanguageContent,
+                ),
+                // 잠금: 기존 자물쇠에서 안쪽 동그라미만 뺀 아이콘
+                _item(
+                  icon: Icons.lock_outline,
+                  leading: CleanLockIcon(size: 23, color: cs.onSurface),
+                  title: _t('잠금', 'Lock', '锁定', 'ロック'),
+                  subtitle: _t('앱·파일을 잠글 수 있어요', 'Lock your app and files', '可以锁定应用和文件', 'アプリ・ファイルをロックできます'),
+                  onTap: () async {
+                    await Navigator.of(context).push(PushAsideRoute(builder: (_) => PrivacyLockScreen(t: _t)));
+                    if (mounted) setState(() {});
+                  },
+                ),
+                // 관리: 배터리 안 절전 나뭇잎 아이콘 (+ 관리 하위창도 인라인 펼침)
+                _expandableItem(
+                  sectionKey: 'manage',
+                  icon: Icons.battery_saver_outlined,
+                  leading: BatteryLeafIcon(size: 23, color: cs.onSurface),
+                  title: _t('관리', 'Manage', '管理', '管理'),
+                  subtitle: _t('주사율·화질·절전·애니메이션·캐시 관리', 'Refresh rate, quality, power saving, animations & cache', '刷新率·画质·省电·动画·缓存管理', 'リフレッシュレート・画質・省電力・アニメ・キャッシュ'),
+                  bodyBuilder: _buildManageContent,
+                ),
+                // 파일: 파일 목록·여는 방식에 관한 설정
+                _section(_t('파일', 'Files', '文件', 'ファイル')),
+                _expandableItem(
+                  sectionKey: 'viewMode',
+                  icon: _viewMode == 'grid' ? Icons.grid_view_rounded : Icons.view_list_rounded,
+                  title: _t('파일 표시 방식', 'Bookshelf View Mode', '文件显示样式', 'ファイル表示形式'),
+                  subtitle: [
+                    _viewModeLabel(_viewMode),
+                    if (_hideExt) _t('형식 숨김', 'extensions hidden', '隐藏扩展名', '形式を隠す'),
+                    if (_hideGroup) _t('그룹 숨김', 'groups hidden', '隐藏分组', 'グループを隠す'),
+                  ].join(' · '),
+                  bodyBuilder: _buildViewModeContent,
+                ),
+                _item(
+                  icon: Icons.bookmark_added_outlined,
+                  title: _t('페이지 기억하기', 'Remember Last Page', '记住页面', 'ページを記憶'),
+                  subtitle: _t('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます'),
+                  onTap: () => _setRememberPage(!_rememberPage),
+                  trailing: Switch(value: _rememberPage, onChanged: _setRememberPage),
+                ),
+                _item(
+                  icon: Icons.grid_view_outlined,
+                  title: _t('탭 영역', 'Tap Zones', '点击区域', 'タップ領域'),
+                  subtitle: _t('영역별로 눌렀을 때의 동작을 정해요', 'Set what tapping each area does', '设置点击各区域时的操作', 'エリアごとのタップ時の動作を決めます'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => TapZoneScreen(t: _t))),
+                ),
+                _item(
+                  icon: Icons.folder_open_outlined,
+                  title: _t('탐색할 폴더', 'Folders to Search', '要查找的文件夹', '探すフォルダ'),
+                  subtitle: _scanFolderCount == 0
+                      ? _t('파일 탐색·글꼴 찾기가 찾을 폴더', 'Where Find Files and Find Fonts search', '查找文件·查找字体的位置', 'ファイル検索・フォント検索が探すフォルダ')
+                      : _t('폴더 $_scanFolderCount개', '$_scanFolderCount folder(s)', '$_scanFolderCount 个文件夹', 'フォルダ $_scanFolderCount 個'),
+                  onTap: () async {
+                    await Navigator.of(context).push(PushAsideRoute(builder: (_) => ScanFoldersScreen(appLang: _lang)));
+                    _countScanFolders();
+                  },
+                ),
+                _section(_t('글꼴', 'Fonts', '字体', 'フォント')),
+                _item(
+                  icon: Icons.description_outlined,
+                  leading: const DocPairIcon(size: 25),
+                  title: _t('한글·워드 글꼴', 'HWP·Word Fonts', 'HWP·Word 字体', 'HWP・Wordフォント'),
+                  subtitle: _t('문서 글꼴', 'Document fonts', '文档字体', '文書フォント'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => UserFontsScreen(t: _t, category: 'doc'))),
+                ),
+                _item(
+                  icon: Icons.font_download_outlined,
+                  title: _t('앱 글꼴', 'App Font', '应用字体', 'アプリのフォント'),
+                  subtitle: _t('메뉴·목록·설정 화면 글꼴', 'Font for menus, lists and settings', '菜单、列表、设置的字体', 'メニュー・一覧・設定のフォント'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => UserFontsScreen(t: _t, category: 'app'))),
+                ),
+                _item(
+                  icon: Icons.menu_book_outlined,
+                  leading: FileTypeIcon(ext: 'epub', size: 24, color: Theme.of(context).colorScheme.onSurface),
+                  title: _t('EPUB 글꼴', 'EPUB Font', 'EPUB字体', 'EPUBフォント'),
+                  subtitle: _t('EPUB 책 본문 글꼴', 'Font for EPUB book text', 'EPUB正文字体', 'EPUB本文のフォント'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => UserFontsScreen(t: _t, category: 'epub'))),
+                ),
+                _section(_t('프로', 'Pro', '专业版', 'プロ')),
+                _item(
+                  icon: Icons.workspace_premium_outlined,
+                  leading: SimpleCrownIcon(size: 23, color: cs.onSurface),
+                  title: _t('이리ERI 프로', '이리ERI Pro', '이리ERI 专业版', '이리ERI プロ'),
+                  subtitle: Pro.freePeriod
+                      ? _t('2027년 유료 출시 전까지 무료로 쓸 수 있어요', 'Free to use until the paid launch in 2027', '在2027年付费版推出前可免费使用', '2027年の有料リリース前まで無料で使えます')
+                      : _t('업데이트하면 구매할 수 있어요', 'Update the app to buy it', '更新应用后即可购买', 'アップデートすると購入できます'),
+                  onTap: () async {
+                    await Navigator.of(context).push(PushAsideRoute(builder: (_) => ProScreen(lang: _lang)));
+                    if (mounted) setState(() {});
+                  },
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: Pro.hidePaid,
+                  builder: (context, _, _) {
+                    final bool locked = !Pro.canHidePaid;
+                    final bool hide = Pro.hidesPaid;
+                    return _item(
+                      icon: Icons.visibility_off_outlined,
+                      title: _t('유료 기능 숨기기', 'Hide Paid Features', '隐藏付费功能', '有料機能を隠す'),
+                      subtitle: locked
+                          ? _t('무료 제공 기간에는 유료 기능이 모두 보여요', 'All paid features are shown during the free period', '免费提供期间付费功能全部显示', '無料提供期間中は有料機能がすべて表示されます')
+                          : _t('파일 추가 메뉴에서 스캔·PDF 합치기·이미지 합치기를 숨겨요', 'Hides Scan, Merge PDFs and Merge Images in the Add Files menu',
+                              '在添加文件菜单中隐藏扫描、合并 PDF 和合并图片', 'ファイル追加メニューでスキャン・PDF結合・画像結合を隠します'),
+                      onTap: locked ? null : () => Pro.setHidePaid(!hide),
+                      trailing: Switch(value: hide, onChanged: locked ? null : Pro.setHidePaid),
+                    );
+                  },
+                ),
+                _section(_t('도움말', 'Help', '帮助', 'ヘルプ')),
+                _item(
+                  icon: Icons.lightbulb_outline,
+                  title: _t('가이드', 'Guide', '指南', 'ガイド'),
+                  subtitle: _t('예시 화면에서 단추를 하나씩 알려 줘요', 'Explains each button on a sample screen', '在示例画面上逐个介绍按钮', '見本の画面でボタンを一つずつ説明します'),
+                  onTap: () => widget.onOpenGuide(_lang),
+                ),
+                _item(
+                  icon: Icons.help_outline,
+                  title: _t('자주 묻는 질문', 'FAQ', '常见问题', 'よくある質問'),
+                  subtitle: _t('지원 형식, 요금, 파일 추가 방식 등', 'Supported formats, pricing, how files are added and more', '支持的格式、费用、文件添加方式等', '対応形式、料金、ファイルの追加方法など'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => FaqScreen(lang: _lang))),
+                ),
+                _item(
+                  icon: Icons.mail_outline,
+                  title: _t('문의하기', 'Contact Us', '联系我们', 'お問い合わせ'),
+                  subtitle: ContactScreen.supportEmail,
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => ContactScreen(lang: _lang))),
+                ),
+                _item(
+                  icon: Icons.rate_review_outlined,
+                  title: _t('리뷰 남기기', 'Write a Review', '撰写评价', 'レビューを書く'),
+                  subtitle: _t('Google Play 스토어에 리뷰를 남겨요', 'Leave a review on the Google Play Store', '在 Google Play 商店留下评价', 'Google Play ストアにレビューを書きます'),
+                  onTap: () {},
+                ),
+                _item(
+                  icon: Icons.gavel_outlined,
+                  title: _t('이용 약관', 'Terms of Service', '使用条款', '利用規約'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => LegalScreen(doc: LegalDoc.terms, lang: _lang))),
+                ),
+                _item(
+                  icon: Icons.privacy_tip_outlined,
+                  title: _t('개인정보 처리방침', 'Privacy Policy', '隐私政策', 'プライバシーポリシー'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => LegalScreen(doc: LegalDoc.privacy, lang: _lang))),
+                ),
+                _item(
+                  icon: Icons.article_outlined,
+                  title: _t('오픈소스 라이선스', 'Open Source Licenses', '开源许可', 'オープンソースライセンス'),
+                  onTap: () => Navigator.of(context).push(PushAsideRoute(builder: (_) => LicensesScreen(appLang: _lang))),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// 스타일 아이콘: 첫 번째(좌상단) 칸을 동그라미로 그린 2x2 커스텀 레이아웃 아이콘
 class _StyleCircleGridIcon extends StatelessWidget {
