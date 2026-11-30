@@ -1830,27 +1830,28 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   /// 메모 도구모음 항목: 모두 같은 크기 칸(MemoToolButton)이라 간격이 똑같다 (취소·저장은 고정)
   List<Widget> _memoToolItems() {
-    return [
-      MemoToolButton(
+    final Map<String, Widget> all = {
+      'finger': MemoToolButton(
         iconBuilder: (c) => FingerDrawIcon(color: c, size: 22),
         label: _tr('손으로 그리기', 'Finger Writing', '手指书写', '指で手書き'),
         active: _allowFingerDrawing,
         onTap: () => setState(() => _allowFingerDrawing = !_allowFingerDrawing),
       ),
-      ..._memoDrawTools(),
-      MemoToolButton(
+      ..._memoDrawToolsMap(),
+      'undo': MemoToolButton(
         icon: Icons.undo,
         label: _tr('되돌리기', 'Undo', '撤销', '元に戻す'),
         enabled: _memoHistory.canUndo(_memoHistoryKeys),
         onTap: _undoMemo,
       ),
-      MemoToolButton(
+      'redo': MemoToolButton(
         icon: Icons.redo,
         label: _tr('다시 실행', 'Redo', '重做', 'やり直し'),
         enabled: _memoHistory.canRedo(_memoHistoryKeys),
         onTap: _redoMemo,
       ),
-    ];
+    };
+    return ToolbarLayout.current.value.memoFor(all);
   }
 
   /// 메모 도구모음 배치: 하단(기본) / 상단 / 왼쪽 / 오른쪽
@@ -1953,8 +1954,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   /// 위 상황에서 진행바가 메모 도구모음 쪽에서 비켜 주는 폭 (메모 도구모음 폭 48 + 간격 8)
   static const double _memoBarSideInset = 54.0;
 
-  /// 펜·형광펜·테이프·지우개 단추 (고른 것을 한 번 더 누르면 설정 창)
-  List<Widget> _memoDrawTools() {
+  /// 펜·형광펜·테이프·지우개·숨기기 단추 (고른 것을 한 번 더 누르면 설정 창)
+  Map<String, Widget> _memoDrawToolsMap() {
     final st = MemoTools.s;
     Widget tool(String kind, String label) => MemoToolButton(
           iconBuilder: (c) => MemoToolIcon(kind: kind, color: c, accent: st.colorOf(kind).withValues(alpha: 1), size: 22),
@@ -1972,18 +1973,18 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           },
           onReselect: (_) => _openMemoToolPanel(kind),
         );
-    return [
-      tool('pen', _tr('펜 (한 번 더 누르면 설정)', 'Pen (tap again: settings)', '笔 (再点一次: 设置)', 'ペン (もう一度タップ: 設定)')),
-      tool('hl', _tr('형광펜 (한 번 더 누르면 설정)', 'Highlighter (tap again: settings)', '荧光笔 (再点一次: 设置)', '蛍光ペン (もう一度タップ: 設定)')),
-      tool('tape', _tr('스티커 (한 번 더 누르면 설정)', 'Sticker (tap again: settings)', '贴纸 (再点一次: 设置)', 'ステッカー (もう一度タップ: 設定)')),
-      MemoToolButton(
+    return {
+      'pen': tool('pen', _tr('펜 (한 번 더 누르면 설정)', 'Pen (tap again: settings)', '笔 (再点一次: 设置)', 'ペン (もう一度タップ: 設定)')),
+      'hl': tool('hl', _tr('형광펜 (한 번 더 누르면 설정)', 'Highlighter (tap again: settings)', '荧光笔 (再点一次: 设置)', '蛍光ペン (もう一度タップ: 設定)')),
+      'tape': tool('tape', _tr('스티커 (한 번 더 누르면 설정)', 'Sticker (tap again: settings)', '贴纸 (再点一次: 设置)', 'ステッカー (もう一度タップ: 設定)')),
+      'eraser': MemoToolButton(
         iconBuilder: (c) => EraserIcon(color: c),
         label: _tr('지우개 (한 번 더 누르면 설정)', 'Eraser (tap again: settings)', '橡皮擦 (再点一次: 设置)', '消しゴム (もう一度タップ: 設定)'),
         active: _isEraserMode,
         onTap: () => setState(() => _isEraserMode = true),
         onReselect: (_) => _openEraserPanel(),
       ),
-      MemoToolButton(
+      'hideAll': MemoToolButton(
         iconBuilder: (c) => Icon(st.allHidden ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: c, size: 21),
         label: st.allHidden
             ? _tr('모든 메모 보이기', 'Show All Memos', '显示所有笔记', 'すべてのメモを表示')
@@ -1997,7 +1998,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           }
         },
       ),
-    ];
+    };
   }
 
   Future<void> _openMemoToolPanel(String kind) async {
@@ -5031,8 +5032,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       });
     }
     final double bottomOffset = kb > 0 ? kb + 8.0 : math.max<double>(bottomPadding + 24.0, 28.0);
-    final List<Widget> items = [
-      MemoToolButton(
+    final Map<String, Widget> allEdit = {
+      'bold': MemoToolButton(
         icon: Icons.format_bold_rounded,
         label: _tr('볼드체', 'Bold', '粗体', '太字'),
         active: _hwpBold,
@@ -5045,7 +5046,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           unawaited(_hwpController.editApplyFormat({'bold': next}));
         },
       ),
-      MemoToolButton(
+      'italic': MemoToolButton(
         icon: Icons.format_italic_rounded,
         label: _tr('기울임', 'Italic', '斜体', '斜体'),
         active: _hwpItalic,
@@ -5058,7 +5059,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           unawaited(_hwpController.editApplyFormat({'italic': next}));
         },
       ),
-      MemoToolButton(
+      'underline': MemoToolButton(
         icon: Icons.format_underlined_rounded,
         label: _tr('밑줄', 'Underline', '下划线', '下線'),
         active: _hwpUnderline,
@@ -5071,19 +5072,19 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           unawaited(_hwpController.editApplyFormat({'underline': next}));
         },
       ),
-      MemoToolButton(
+      'size': MemoToolButton(
         icon: Icons.format_size_rounded,
         label: _tr('글자 크기', 'Font size', '字号', '文字サイズ'),
         active: _hwpSubPanel == 'size',
         onTap: () => setState(() => _hwpSubPanel = _hwpSubPanel == 'size' ? null : 'size'),
       ),
-      MemoToolButton(
+      'color': MemoToolButton(
         iconBuilder: (c) => _hwpTextColorBarIcon(c, _hwpTextColor),
         label: _tr('글자 색', 'Text color', '文字颜色', '文字色'),
         active: _hwpSubPanel == 'color',
         onTap: () => setState(() => _hwpSubPanel = _hwpSubPanel == 'color' ? null : 'color'),
       ),
-      MemoToolButton(
+      'undo': MemoToolButton(
         icon: Icons.undo,
         label: _tr('되돌리기', 'Undo', '撤销', '元に戻す'),
         enabled: _hwpCanUndo,
@@ -5092,7 +5093,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           unawaited(_hwpController.editUndo());
         },
       ),
-      MemoToolButton(
+      'redo': MemoToolButton(
         icon: Icons.redo,
         label: _tr('다시 실행', 'Redo', '重做', 'やり直し'),
         enabled: _hwpCanRedo,
@@ -5101,7 +5102,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           unawaited(_hwpController.editRedo());
         },
       ),
-    ];
+    };
+    final List<Widget> items = ToolbarLayout.current.value.editFor(allEdit);
     final List<Widget> pinned = [
       Semantics(
         button: true,

@@ -1278,29 +1278,30 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
 
   /// 메모 도구모음 항목: 모두 같은 크기 칸(MemoToolButton)이라 간격이 똑같다
   List<Widget> _memoToolItems() {
-    return [
-      MemoToolButton(
+    final Map<String, Widget> all = {
+      'finger': MemoToolButton(
         // 손가락 끝에서 선이 그어지는 모양 (펜 아이콘과 같은 높이)
         iconBuilder: (c) => FingerDrawIcon(color: c, size: 22),
         label: _tr('손으로 그리기', 'Finger Writing', '手指书写', '指で手書き'),
         active: _allowFingerDrawing,
         onTap: () => setState(() => _allowFingerDrawing = !_allowFingerDrawing),
       ),
-      ..._memoDrawTools(),
+      ..._memoDrawToolsMap(),
       // 되돌리기 / 다시 실행
-      MemoToolButton(
+      'undo': MemoToolButton(
         icon: Icons.undo,
         label: _tr('되돌리기', 'Undo', '撤销', '元に戻す'),
         enabled: _memoHistory.canUndo(_visibleMemoPages()),
         onTap: _undoMemo,
       ),
-      MemoToolButton(
+      'redo': MemoToolButton(
         icon: Icons.redo,
         label: _tr('다시 실행', 'Redo', '重做', 'やり直し'),
         enabled: _memoHistory.canRedo(_visibleMemoPages()),
         onTap: _redoMemo,
       ),
-    ];
+    };
+    return ToolbarLayout.current.value.memoFor(all);
   }
 
   Map<int, List<MemoStroke>>? _memoBackupByPage;
@@ -1465,8 +1466,8 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
   /// 위 상황에서 진행바가 메모 도구모음 쪽에서 비켜 주는 폭 (메모 도구모음 폭 48 + 간격 8)
   static const double _memoBarSideInset = 54.0;
 
-  /// 펜·형광펜·테이프·지우개 단추 (고른 것을 한 번 더 누르면 설정 창)
-  List<Widget> _memoDrawTools() {
+  /// 펜·형광펜·테이프·지우개·숨기기 단추 (고른 것을 한 번 더 누르면 설정 창)
+  Map<String, Widget> _memoDrawToolsMap() {
     final st = MemoTools.s;
     Widget tool(String kind, String label) => MemoToolButton(
           iconBuilder: (c) => MemoToolIcon(kind: kind, color: c, accent: st.colorOf(kind).withValues(alpha: 1), size: 22),
@@ -1481,18 +1482,18 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
           },
           onReselect: (_) => _openMemoToolPanel(kind),
         );
-    return [
-      tool('pen', _tr('펜 (한 번 더 누르면 설정)', 'Pen (tap again: settings)', '笔 (再点一次: 设置)', 'ペン (もう一度タップ: 設定)')),
-      tool('hl', _tr('형광펜 (한 번 더 누르면 설정)', 'Highlighter (tap again: settings)', '荧光笔 (再点一次: 设置)', '蛍光ペン (もう一度タップ: 設定)')),
-      tool('tape', _tr('스티커 (한 번 더 누르면 설정)', 'Sticker (tap again: settings)', '贴纸 (再点一次: 设置)', 'ステッカー (もう一度タップ: 設定)')),
-      MemoToolButton(
+    return {
+      'pen': tool('pen', _tr('펜 (한 번 더 누르면 설정)', 'Pen (tap again: settings)', '笔 (再点一次: 设置)', 'ペン (もう一度タップ: 設定)')),
+      'hl': tool('hl', _tr('형광펜 (한 번 더 누르면 설정)', 'Highlighter (tap again: settings)', '荧光笔 (再点一次: 设置)', '蛍光ペン (もう一度タップ: 設定)')),
+      'tape': tool('tape', _tr('스티커 (한 번 더 누르면 설정)', 'Sticker (tap again: settings)', '贴纸 (再点一次: 设置)', 'ステッカー (もう一度タップ: 設定)')),
+      'eraser': MemoToolButton(
         iconBuilder: (c) => EraserIcon(color: c),
         label: _tr('지우개 (한 번 더 누르면 설정)', 'Eraser (tap again: settings)', '橡皮擦 (再点一次: 设置)', '消しゴム (もう一度タップ: 設定)'),
         active: _isEraserMode,
         onTap: () => setState(() => _isEraserMode = true),
         onReselect: (_) => _openEraserPanel(),
       ),
-      MemoToolButton(
+      'hideAll': MemoToolButton(
         iconBuilder: (c) => Icon(st.allHidden ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: c, size: 21),
         label: st.allHidden
             ? _tr('모든 메모 보이기', 'Show All Memos', '显示所有笔记', 'すべてのメモを表示')
@@ -1503,7 +1504,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
           MemoTools.save();
         },
       ),
-    ];
+    };
   }
 
   Future<void> _openMemoToolPanel(String kind) async {
