@@ -156,7 +156,7 @@ class StorageService {
     rememberPage = prefs.getBool('remember_page_v116') ?? false;
     tapGuideOff = prefs.getBool('tap_guide_off_v104') ?? false;
     railGroups = prefs.getStringList('rail_groups_v184') ?? <String>[];
-    railPosition = prefs.getString('simple_rail_pos_v1') == 'right' ? 'right' : 'left';
+    railPosition = prefs.getString('simple_rail_pos_v1') == 'left' ? 'left' : 'right';
     guidePromptShown = prefs.getBool('guide_prompt_shown_v1') ?? false;
     lastSeenAppVersion = prefs.getString('last_seen_app_version_v1');
     // 신규 설치 직후: 업데이트 내역 창이 첫 실행·재실행에서 절대 뜨지 않도록 현재 버전을 즉시 기록
@@ -333,7 +333,7 @@ class StorageService {
   }
 
   /// 와이드 스타일 아이콘 막대 위치 ('left' 또는 'right')
-  static String railPosition = 'left';
+  static String railPosition = 'right';
 
   static Future<void> setRailPosition(String pos) async {
     railPosition = pos == 'right' ? 'right' : 'left';

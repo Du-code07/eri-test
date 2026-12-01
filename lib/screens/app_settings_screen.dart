@@ -14,6 +14,7 @@ import 'privacy_lock_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../widgets/pop_dialog.dart';
@@ -167,7 +168,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     super.dispose();
   }
 
-  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래)으로 한 번에 멈추도록 단일 animateTo 수행 (관성·되돌아옴 방지)
+  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래)으로 정확히 멈추도록 RenderAbstractViewport 기준 오프셋으로 이동
   void _scrollKeyToTop(GlobalKey? key) {
     _scrollTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -175,14 +176,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       final ctx = key?.currentContext;
       if (ctx == null) return;
       final box = ctx.findRenderObject();
-      final listBox = _scrollCtrl.position.context.notificationContext?.findRenderObject();
-      if (box is! RenderBox || !box.hasSize || listBox is! RenderBox || !listBox.hasSize) return;
-      final double relTop = box.localToGlobal(Offset.zero, ancestor: listBox).dy;
-      final double target = (_scrollCtrl.offset + relTop).clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      if (box is! RenderBox || !box.hasSize) return;
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) return;
+      final double rawTarget = viewport.getOffsetToReveal(box, 0.0).offset;
+      final double target = rawTarget.clamp(0.0, _scrollCtrl.position.maxScrollExtent);
       if ((target - _scrollCtrl.offset).abs() < 1.0) return;
       _scrollCtrl.animateTo(
         target,
-        duration: Anim.ms(280),
+        duration: Anim.ms(260),
         curve: Curves.easeOutCubic,
       );
     });
@@ -502,23 +504,26 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             ),
           ),
         ),
-        AnimatedSize(
-          duration: instantClose ? Duration.zero : Anim.ms(300),
-          curve: Curves.easeOutQuart,
-          alignment: Alignment.topCenter,
-          child: (expanded && bodyOpen)
-              ? TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0.0, end: 1.0),
-                  duration: Anim.ms(260),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, t, c) => Opacity(opacity: t, child: c),
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 28, bottom: 2),
-                    child: child,
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
+        if (instantClose && !expanded)
+          const SizedBox.shrink()
+        else
+          AnimatedSize(
+            duration: Anim.ms(300),
+            curve: Curves.easeOutQuart,
+            alignment: Alignment.topCenter,
+            child: (expanded && bodyOpen)
+                ? TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: Anim.ms(260),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, t, c) => Opacity(opacity: t, child: c),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 28, bottom: 2),
+                      child: child,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
       ],
     );
   }
@@ -850,76 +855,60 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
-  bool get _isViewModeDefault =>
-      _viewMode == 'list' &&
-      !StorageService.listSwipeOff.value &&
-      !_hideThumbs &&
-      !_hideExt &&
-      !_hideGroup &&
-      !_hidePages &&
-      !_rememberPage;
-
-  Future<void> _resetViewModeSettings() async {
-    final ok = await confirmResetDialog(
-      context,
-      title: _t('설정 초기화', 'Reset Settings', '重置设置', '設定をリセット'),
-      message: _t('현재 설정을 기본값으로 되돌릴까요?', 'Reset the current settings to default?', '要将当前设置恢复为默认值吗？', '現在の設定を初期値に戻しますか？'),
-      cancelLabel: _t('취소', 'Cancel', '取消', 'キャンセル'),
-      resetLabel: _t('초기화', 'Reset', '重置', 'リセット'),
-    );
-    if (!ok || !mounted) return;
-    if (_viewMode != 'list') {
-      setState(() => _viewMode = 'list');
-      await widget.onChangeViewMode('list');
-    }
-    if (StorageService.listSwipeOff.value) await StorageService.setListSwipeOff(false);
-    if (_hideThumbs) {
-      setState(() => _hideThumbs = false);
-      await widget.onChangeHideThumbnails?.call(false);
-    }
-    if (_hideExt) {
-      setState(() => _hideExt = false);
-      await widget.onChangeHideExtension(false);
-    }
-    if (_hideGroup) {
-      setState(() => _hideGroup = false);
-      await widget.onChangeHideGroupName?.call(false);
-    }
-    if (_hidePages) {
-      setState(() => _hidePages = false);
-      await widget.onChangeHidePageCount?.call(false);
-    }
-    if (_rememberPage) {
-      await _setRememberPage(false);
-    }
-    if (mounted) setState(() {});
-  }
-
   Widget _buildViewModeContent() {
     final cs = Theme.of(context).colorScheme;
+    Widget modeCard(String mode, IconData icon, String label) {
+      final bool selected = _viewMode == mode;
+      return Expanded(
+        child: _fileCard(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () async {
+              if (selected) return;
+              setState(() => _viewMode = mode);
+              await widget.onChangeViewMode(mode);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 20, color: selected ? cs.onSurface : cs.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: 6),
+                    Icon(Icons.check_rounded, size: 18, color: AppColors.mark(context)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _subChoiceRow(
-          icon: Icons.view_list_rounded,
-          label: _viewModeLabel('list'),
-          selected: _viewMode == 'list',
-          onTap: () async {
-            if (_viewMode == 'list') return;
-            setState(() => _viewMode = 'list');
-            await widget.onChangeViewMode('list');
-          },
-        ),
-        _subChoiceRow(
-          icon: Icons.grid_view_rounded,
-          label: _viewModeLabel('grid'),
-          selected: _viewMode == 'grid',
-          onTap: () async {
-            if (_viewMode == 'grid') return;
-            setState(() => _viewMode = 'grid');
-            await widget.onChangeViewMode('grid');
-          },
+        Row(
+          children: [
+            modeCard('list', Icons.view_list_rounded, _t('목록형', 'List', '列表', 'リスト')),
+            const SizedBox(width: 8),
+            modeCard('grid', Icons.grid_view_rounded, _t('표지형', 'Cover', '封面', '表紙')),
+          ],
         ),
         if (_viewMode == 'list')
           _subToggleRow(
@@ -979,30 +968,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           subtitle: _t('마지막으로 읽던 쪽으로 열어요', 'Opens at the page you last read', '打开到上次阅读的页面', '最後に読んだページで開きます'),
           value: _rememberPage,
           onChanged: _setRememberPage,
-        ),
-        _fileCard(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: _isViewModeDefault ? null : _resetViewModeSettings,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.restart_alt_rounded, size: 19, color: _isViewModeDefault ? cs.onSurfaceVariant.withValues(alpha: 0.4) : cs.onSurface),
-                  const SizedBox(width: 6),
-                  Text(
-                    _t('초기화', 'Reset', '重置', 'リセット'),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: _isViewModeDefault ? cs.onSurfaceVariant.withValues(alpha: 0.4) : cs.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -1173,24 +1138,27 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         expanded
             ? _fileCard(margin: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: headerTile)
             : headerTile,
-        AnimatedSize(
-          duration: (_instantCloseSection == sectionKey) ? Duration.zero : Anim.ms(320),
-          curve: Curves.easeOutQuart,
-          alignment: Alignment.topCenter,
-          child: (expanded && _sectionBodyOpen)
-              ? TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0.0, end: 1.0),
-                  duration: Anim.ms(260),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, t, c) => Opacity(opacity: t, child: c),
-                  child: Padding(
-                    // 상위 버튼 아이콘(14 + 16 + 23 = 53px)보다 오른쪽에 하위 카드 배치
-                    padding: const EdgeInsets.fromLTRB(56, 8, 14, 4),
-                    child: bodyBuilder(),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
+        if (_instantCloseSection == sectionKey && !expanded)
+          const SizedBox.shrink()
+        else
+          AnimatedSize(
+            duration: Anim.ms(320),
+            curve: Curves.easeOutQuart,
+            alignment: Alignment.topCenter,
+            child: (expanded && _sectionBodyOpen)
+                ? TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: Anim.ms(260),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, t, c) => Opacity(opacity: t, child: c),
+                    child: Padding(
+                      // 상위 버튼 아이콘(14 + 16 + 23 = 53px)보다 오른쪽에 하위 카드 배치
+                      padding: const EdgeInsets.fromLTRB(56, 8, 14, 4),
+                      child: bodyBuilder(),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
       ],
     );
   }
