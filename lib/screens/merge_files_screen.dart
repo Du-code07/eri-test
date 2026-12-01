@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
+import '../services/library_nav.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/file_type_icon.dart';
+import '../widgets/morph_icons.dart';
 import '../widgets/pop_dialog.dart';
+import '../widgets/ui_scale.dart';
 
 typedef MergeTr = String Function(String ko, String en, String zh, String ja);
 
@@ -17,8 +20,15 @@ class MergeFilesResult {
   final String outputName;
 }
 
+class _MergeEntry {
+  const _MergeEntry({required this.id, required this.file});
+  final int id;
+  final File file;
+}
+
 /// PDF 합치기 / 이미지 합치기(CBZ) 전용 전체 화면
-/// - 파일 목록 순서 드래그 변경(손잡이), 개별 삭제, 점선 추가 버튼, 생성될 파일 미리보기, 하단 합치기 버튼
+/// - 모두 삭제(휴지통), 오름차순/내림차순 정렬, 도구 설정과 동일한 손잡이 드래그 순서 변경,
+///   점선 추가 버튼, 생성될 파일 미리보기, 하단 합치기 버튼
 class MergeFilesScreen extends StatefulWidget {
   const MergeFilesScreen({
     super.key,
@@ -40,10 +50,13 @@ class MergeFilesScreen extends StatefulWidget {
 }
 
 class _MergeFilesScreenState extends State<MergeFilesScreen> {
-  final List<File> _files = [];
+  final List<_MergeEntry> _entries = [];
   final Map<String, int> _sizes = {};
   late String _outputName = widget.defaultOutputName;
   bool _picking = false;
+  String? _sortOrder; // 'asc' | 'desc' | null
+  int _nextId = 1;
+  Offset _grab = Offset.zero;
 
   bool get _isPdf => widget.kind == MergeKind.pdf;
   String get _ext => _isPdf ? 'pdf' : 'cbz';
@@ -58,7 +71,7 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
   }
 
   Future<void> _addFiles(List<File> incoming) async {
-    final existing = _files.map((f) => f.path).toSet();
+    final existing = _entries.map((e) => e.file.path).toSet();
     final added = <File>[];
     for (final f in incoming) {
       if (existing.add(f.path)) {
@@ -66,12 +79,65 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
       }
     }
     if (added.isEmpty) return;
-    setState(() => _files.addAll(added));
+    setState(() {
+      for (final f in added) {
+        _entries.add(_MergeEntry(id: _nextId++, file: f));
+      }
+      if (_sortOrder != null) _applySort(_sortOrder!);
+    });
     for (final f in added) {
       try {
         final len = await f.length();
         if (mounted) setState(() => _sizes[f.path] = len);
       } catch (_) {}
+    }
+  }
+
+  void _applySort(String order) {
+    _entries.sort((a, b) {
+      final na = a.file.path.split(Platform.pathSeparator).last;
+      final nb = b.file.path.split(Platform.pathSeparator).last;
+      final cmp = LibraryNav.naturalCompare(na, nb);
+      return order == 'desc' ? -cmp : cmp;
+    });
+  }
+
+  void _setSort(String order) {
+    setState(() {
+      _sortOrder = order;
+      _applySort(order);
+    });
+  }
+
+  Future<void> _clearAll() async {
+    if (_entries.isEmpty) return;
+    final ok = await showPopDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: Text(_tr('모두 삭제', 'Delete All', '全部删除', 'すべて削除')),
+        content: Text(
+          _tr(
+            '목록의 모든 파일을 삭제할까요?',
+            'Remove all files from the list?',
+            '确定从列表中删除所有文件吗？',
+            'リストのすべてのファイルを削除しますか？',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dCtx, false), child: Text(_tr('취소', 'Cancel', '取消', 'キャンセル'))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: Text(_tr('삭제', 'Delete', '删除', '削除')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      setState(() {
+        _entries.clear();
+        _sortOrder = null;
+      });
     }
   }
 
@@ -124,125 +190,172 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
     return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 
-  int get _totalBytes => _files.fold<int>(0, (sum, f) => sum + (_sizes[f.path] ?? 0));
+  int get _totalBytes => _entries.fold<int>(0, (sum, e) => sum + (_sizes[e.file.path] ?? 0));
 
-  Widget _fileItemCard(int index, File file) {
+  Widget _fileItemRow(int index, _MergeEntry entry) {
     final cs = Theme.of(context).colorScheme;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     final Color sig = AppColors.of(context);
+    final File file = entry.file;
     final String name = file.path.split(Platform.pathSeparator).last;
     final String sizeText = _fmtBytes(_sizes[file.path] ?? 0);
     final String ext = name.contains('.') ? name.split('.').last.toLowerCase() : _ext;
 
-    return Padding(
-      key: ValueKey('merge-item-${file.path}'),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: ReorderableDelayedDragStartListener(
-        index: index,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: dark ? cs.surfaceContainerHigh : cs.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: dark ? 0.24 : 0.08),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
+    return RepaintBoundary(
+      key: ValueKey('merge-item-${entry.id}'),
+      child: Builder(
+        builder: (rowCtx) => Listener(
+          onPointerDown: (e) {
+            final box = rowCtx.findRenderObject();
+            if (box is RenderBox && box.hasSize) _grab = box.globalToLocal(e.position);
+          },
+          child: ReorderableDelayedDragStartListener(
+            index: index,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: dark ? cs.surfaceContainerHigh : cs.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
               ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-            child: Row(
-              children: [
-                // 순서 번호 배지
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: sig.withValues(alpha: dark ? 0.28 : 0.16),
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '${index + 1}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: dark ? Colors.white : Color.lerp(sig, Colors.black, 0.35),
+              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+              child: Row(
+                children: [
+                  // 순서 번호 배지
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: sig.withValues(alpha: dark ? 0.28 : 0.16),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${index + 1}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: dark ? Colors.white : Color.lerp(sig, Colors.black, 0.35),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                // 파일 아이콘 (PDF는 PDF 아이콘, 이미지는 파일 모양 썸네일)
-                if (_isPdf)
-                  FileTypeIcon(ext: 'pdf', size: 28)
-                else
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      width: 28,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHighest,
-                        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5), width: 0.8),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Image.file(
-                        file,
+                  const SizedBox(width: 10),
+                  // 파일 아이콘 (PDF는 PDF 아이콘, 이미지는 파일 모양 썸네일)
+                  if (_isPdf)
+                    FileTypeIcon(ext: 'pdf', size: 28)
+                  else
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
                         width: 28,
                         height: 34,
-                        fit: BoxFit.cover,
-                        cacheWidth: 96,
-                        errorBuilder: (_, __, ___) => FileTypeIcon(ext: ext, size: 24),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHighest,
+                          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5), width: 0.8),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Image.file(
+                          file,
+                          width: 28,
+                          height: 34,
+                          fit: BoxFit.cover,
+                          cacheWidth: 96,
+                          errorBuilder: (_, __, ___) => FileTypeIcon(ext: ext, size: 24),
+                        ),
                       ),
                     ),
-                  ),
-                const SizedBox(width: 11),
-                // 파일 이름 + 용량
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: cs.onSurface),
-                      ),
-                      if (sizeText.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            sizeText,
-                            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                          ),
+                  const SizedBox(width: 11),
+                  // 파일 이름 + 용량
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: cs.onSurface),
                         ),
-                    ],
+                        if (sizeText.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              sizeText,
+                              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                // 개별 삭제 버튼
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.close_rounded, size: 18, color: cs.onSurfaceVariant),
-                  tooltip: _tr('제외', 'Remove', '移除', '削除'),
-                  onPressed: () => setState(() {
-                    _files.removeAt(index);
-                  }),
-                ),
-                // 순서 변경 손잡이
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                    child: Icon(Icons.drag_handle_rounded, size: 21, color: cs.onSurfaceVariant.withValues(alpha: 0.8)),
+                  // 개별 삭제 버튼
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close_rounded, size: 18, color: cs.onSurfaceVariant),
+                    tooltip: _tr('제외', 'Remove', '移除', '削除'),
+                    onPressed: () => setState(() => _entries.removeAt(index)),
                   ),
-                ),
-              ],
+                  // 순서 변경 손잡이 (도구 설정과 동일한 방식)
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: SizedBox(
+                      width: 36,
+                      height: 40,
+                      child: Icon(Icons.drag_handle, size: 20, color: cs.onSurfaceVariant.withValues(alpha: 0.7)),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sortChip(String order, String label) {
+    final cs = Theme.of(context).colorScheme;
+    final Color sig = AppColors.of(context);
+    final bool selected = _sortOrder == order;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _entries.isEmpty ? null : () => _setSort(order),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 15,
+              height: 15,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? sig : cs.onSurfaceVariant.withValues(alpha: _entries.isEmpty ? 0.35 : 0.7),
+                  width: 1.7,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: selected
+                  ? Container(
+                      width: 7.5,
+                      height: 7.5,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: sig),
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: _entries.isEmpty
+                    ? cs.onSurfaceVariant.withValues(alpha: 0.45)
+                    : (selected ? cs.onSurface : cs.onSurfaceVariant),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -285,7 +398,7 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
     final cs = Theme.of(context).colorScheme;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     final Color sig = AppColors.of(context);
-    final int count = _files.length;
+    final int count = _entries.length;
     final String totalSize = _fmtBytes(_totalBytes);
 
     final String caption = _isPdf
@@ -356,7 +469,8 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
     final cs = Theme.of(context).colorScheme;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     final Color sig = AppColors.of(context);
-    final int count = _files.length;
+    final double uiScale = UiScale.of(context);
+    final int count = _entries.length;
     final bool canMerge = count > 0;
 
     final String title = _isPdf
@@ -376,8 +490,18 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
       appBar: AppBar(
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         actions: [
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: _tr('모두 삭제', 'Delete All', '全部删除', 'すべて削除'),
+            icon: TrashLidIcon(
+              open: false,
+              size: 20,
+              color: count > 0 ? cs.onSurface : cs.onSurfaceVariant.withValues(alpha: 0.38),
+            ),
+            onPressed: count > 0 ? _clearAll : null,
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.only(right: 14, left: 2),
             child: Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
@@ -403,14 +527,23 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-              child: Text(
-                listLabel,
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
+              padding: const EdgeInsets.fromLTRB(20, 6, 14, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      listLabel,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                  _sortChip('asc', _tr('오름차순', 'Ascending', '升序', '昇順')),
+                  const SizedBox(width: 2),
+                  _sortChip('desc', _tr('내림차순', 'Descending', '降序', '降順')),
+                ],
               ),
             ),
             Expanded(
-              child: _files.isEmpty
+              child: _entries.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       child: Column(
@@ -423,19 +556,39 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
                   : ReorderableListView.builder(
                       padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
                       buildDefaultDragHandles: false,
-                      itemCount: _files.length,
+                      physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                      itemCount: _entries.length,
                       onReorderStart: (_) => HapticFeedback.selectionClick(),
                       onReorderItem: (oldIndex, newIndex) {
                         setState(() {
-                          final item = _files.removeAt(oldIndex);
-                          _files.insert(newIndex, item);
+                          final item = _entries.removeAt(oldIndex);
+                          _entries.insert(newIndex.clamp(0, _entries.length), item);
+                          _sortOrder = null;
                         });
                       },
+                      proxyDecorator: (child, index, animation) => Material(
+                        type: MaterialType.transparency,
+                        child: AnimatedBuilder(
+                          animation: animation,
+                          builder: (_, c) => UiScaleDragFix(
+                            scale: uiScale,
+                            grab: _grab,
+                            dropT: animation.status == AnimationStatus.reverse ? animation.value : null,
+                            child: Material(
+                              color: cs.surfaceContainerHighest,
+                              elevation: 4 * animation.value,
+                              borderRadius: BorderRadius.circular(14),
+                              child: c!,
+                            ),
+                          ),
+                          child: child,
+                        ),
+                      ),
                       footer: Padding(
                         padding: const EdgeInsets.only(top: 2, bottom: 8),
                         child: _dashedAddButton(),
                       ),
-                      itemBuilder: (ctx, i) => _fileItemCard(i, _files[i]),
+                      itemBuilder: (ctx, i) => _fileItemRow(i, _entries[i]),
                     ),
             ),
             // 하단 고정 영역: 화살표 안내 + 생성될 파일 미리보기 + 합치기 버튼
@@ -471,28 +624,37 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
                   const SizedBox(height: 12),
                   _previewCard(),
                   const SizedBox(height: 14),
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: sig,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: cs.surfaceContainerHighest,
-                        disabledForegroundColor: cs.onSurfaceVariant.withValues(alpha: 0.55),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      onPressed: canMerge
-                          ? () => Navigator.pop(
-                                context,
-                                MergeFilesResult(files: List<File>.of(_files), outputName: _outputName),
-                              )
-                          : null,
-                      child: Text(
-                        ctaLabel,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          shadows: canMerge ? AppColors.whiteTextShadows : null,
+                  // 비활성화 시 음영/번짐 없이 파일 탐색 타일처럼 선명하게 흐림(Opacity 0.45) 처리
+                  Opacity(
+                    opacity: canMerge ? 1.0 : 0.45,
+                    child: Material(
+                      color: canMerge ? sig : cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(14),
+                      elevation: 0,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: canMerge
+                            ? () => Navigator.pop(
+                                  context,
+                                  MergeFilesResult(
+                                    files: [for (final e in _entries) e.file],
+                                    outputName: _outputName,
+                                  ),
+                                )
+                            : null,
+                        child: SizedBox(
+                          height: 52,
+                          child: Center(
+                            child: Text(
+                              ctaLabel,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: canMerge ? Colors.white : cs.onSurface,
+                                shadows: canMerge ? AppColors.whiteTextShadows : null,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
