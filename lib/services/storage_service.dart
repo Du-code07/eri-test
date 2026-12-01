@@ -174,7 +174,7 @@ class StorageService {
     final rq = prefs.getString('render_quality_v1');
     renderQuality.value = (rq == 'low' || rq == 'medium' || rq == 'high') ? rq! : 'high';
     pageSnapshotOff.value = prefs.getBool('page_snapshot_off_v1') ?? false;
-    pureBlackDark.value = prefs.getBool('pure_black_dark_v1') ?? false;
+    pureBlackDark.value = false;
     cacheMaxDays.value = prefs.getInt('cache_max_days_v1') ?? 30;
     cacheMaxMb.value = prefs.getInt('cache_max_mb_v1') ?? 500;
     final zones = prefs.getString('tap_zones_v122');

@@ -14,7 +14,6 @@ import 'privacy_lock_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../widgets/pop_dialog.dart';
@@ -150,6 +149,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     'manage': GlobalKey(),
     'viewMode': GlobalKey(),
   };
+  final GlobalKey _listColumnKey = GlobalKey();
   final Map<String, GlobalKey> _subKeys = {
     'refresh': GlobalKey(),
     'quality': GlobalKey(),
@@ -168,19 +168,21 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     super.dispose();
   }
 
-  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래)으로 정확히 멈추도록 RenderAbstractViewport 기준 오프셋으로 이동
+  /// 대상 버튼이 설정창 가장 상단('설정' 문구 바로 아래)으로 정확히 멈추도록 Column 절대 Y좌표 기준으로 이동
+  /// (SingleChildScrollView + Column 구조로 이전 항목이 접혀도 오프셋 밀림·상단 가려짐이 발생하지 않음)
   void _scrollKeyToTop(GlobalKey? key) {
     _scrollTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollCtrl.hasClients) return;
       final ctx = key?.currentContext;
-      if (ctx == null) return;
+      final colCtx = _listColumnKey.currentContext;
+      if (ctx == null || colCtx == null) return;
       final box = ctx.findRenderObject();
-      if (box is! RenderBox || !box.hasSize) return;
-      final viewport = RenderAbstractViewport.maybeOf(box);
-      if (viewport == null) return;
-      final double rawTarget = viewport.getOffsetToReveal(box, 0.0).offset;
-      final double target = rawTarget.clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      final colBox = colCtx.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || colBox is! RenderBox || !colBox.hasSize) return;
+      final double yInColumn = box.localToGlobal(Offset.zero, ancestor: colBox).dy;
+      // 카드 윗부분 음영이 가려지지 않도록 8px 여유를 두고 멈춤
+      final double target = (yInColumn - 8.0).clamp(0.0, _scrollCtrl.position.maxScrollExtent);
       if ((target - _scrollCtrl.offset).abs() < 1.0) return;
       _scrollCtrl.animateTo(
         target,
@@ -474,7 +476,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _fileCard(
-          margin: const EdgeInsets.fromLTRB(0, 8, 0, 8),
+          margin: const EdgeInsets.only(bottom: 8),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: onToggle,
@@ -608,7 +610,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final rr = StorageService.refreshRateMode.value;
     final rq = StorageService.renderQuality.value;
     final snapOff = StorageService.pageSnapshotOff.value;
-    final oled = StorageService.pureBlackDark.value;
     final animOff = Anim.off.value;
     final days = StorageService.cacheMaxDays.value;
     final mb = StorageService.cacheMaxMb.value;
@@ -691,17 +692,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           value: snapOff,
           onChanged: (v) async {
             await StorageService.setPageSnapshotOff(v);
-            if (mounted) setState(() {});
-          },
-        ),
-        // 4. 순수 검정 다크 모드
-        _subToggleRow(
-          icon: Icons.contrast_outlined,
-          label: _t('순수 검정 다크 모드', 'Pure Black Dark Mode', '纯黑深色模式', 'ピュアブラックダークモード'),
-          subtitle: _t('다크 모드 배경을 완전한 검정색으로 바꿔 배터리 소모량이 줄어요', 'Uses pure black backgrounds in dark mode to reduce battery usage', '将深色模式背景改为纯黑以减少耗电量', 'ダークモードの背景を完全な黒にして電池消費を抑えます'),
-          value: oled,
-          onChanged: (v) async {
-            await StorageService.setPureBlackDark(v);
             if (mounted) setState(() {});
           },
         ),
@@ -1202,11 +1192,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         appBar: appBar,
         body: SafeArea(
           top: !widget.asSheet,
-          child: ListView(
+          child: SingleChildScrollView(
             controller: _scrollCtrl,
             physics: widget.scrollPhysics,
             padding: EdgeInsets.zero,
-            children: [
+            child: Column(
+              key: _listColumnKey,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 _section(_t('일반', 'General', '通用', '一般')),
                 // 스타일: 컴팩트(휴대폰) / 와이드(태블릿)
                 _expandableItem(
@@ -1377,7 +1370,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             ),
           ),
         ),
-      );
+      ),
+    );
   }
 }
 

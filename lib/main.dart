@@ -16,6 +16,7 @@ import 'screens/reader_screen.dart';
 import 'screens/language_select_screen.dart';
 import 'screens/permission_guide_screen.dart';
 import 'screens/app_settings_screen.dart';
+import 'screens/merge_files_screen.dart';
 import 'services/asset_licenses.dart';
 import 'services/scan_folders.dart';
 import 'screens/button_guide_screen.dart';
@@ -1213,10 +1214,14 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             'Added memo/edit tool reordering with 4-bar preview in Tool Settings and unlimited horizontal-scrolling top bar buttons',
             '在工具设置中新增笔记与编辑工具排序及四栏预览，并支持顶部栏按钮无限添加与横向滑动',
             'ツール設定にメモ・編集ツールの並べ替えと4段プレビューを追加し、上部バーのボタンを無制限でスライド可能に改善'),
-        _tr('설정창 하위 메뉴를 인라인 펼침 방식으로 개편하고, 가이드와 모든 알림창을 상단 단일 안내로 통일',
-            'Redesigned settings submenus with inline top-scroll expansion, updated Guide screens, and unified all alerts into a single top banner',
-            '将设置子菜单改版为顶部联动内联展开样式，更新指南说明并将所有提示统一为顶部单条通知',
-            '設定のサブメニューを上端連動のインライン展開に変更し、ガイドとすべての通知を上部の単一バナーに統一'),
+        _tr('설정창 하위 메뉴를 인라인 펼침 방식으로 개편하고, 잠금 초기화·가이드·상단 단일 알림을 정비',
+            'Redesigned settings submenus with inline top-scroll expansion, added Lock Reset, updated Guide screens and unified top alerts',
+            '将设置子菜单改版为顶部联动内联展开样式，新增锁定重置、更新指南并统一顶部单条提示',
+            '設定のサブメニューを上端連動のインライン展開に変更し、ロック初期化・ガイド・上部単一通知を整備'),
+        _tr('PDF·이미지 합치기를 순서 드래그와 결과 미리보기를 지원하는 전용 화면으로 전면 개편',
+            'Redesigned PDF & Image Merge into a dedicated screen with drag-to-reorder handles and live output file preview',
+            '将 PDF 与图片合并全面改版为支持拖动排序与结果预览的专用界面',
+            'PDF・画像結合をドラッグ並べ替えと出力プレビュー対応の専用画面に全面刷新'),
       ];
       await showCenterDialog<void>(
         context: context,
@@ -2140,17 +2145,104 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     }
   }
 
-  /// 이미지 합치기: 기기에서 그림을 2장 이상 골라 하나의 만화책 파일(.cbz)로 만듦
+  /// 이미지 합치기: 전용 화면에서 이미지를 추가·순서 변경하고 CBZ 파일로 압축 저장
   Future<void> _showMergeExistingImagesDialog() async {
-    // 유료 기능 (이리ERI 프로): 무료 체험이 끝났고 사지 않았으면 구매 화면부터
     if (!await Pro.ensure(context, widget.appLang) || !mounted) return;
-    final result = await _pickFilesWithNotice(type: FileType.image, allowMultiple: true);
-    if (result == null) return;
-    final files = result.files.where((f) => f.path != null).map((f) => File(f.path!)).toList();
-    if (files.length >= 2) {
-      await _createMangaBookFromImages(files);
-    } else if (mounted) {
-      _showNotice(_tr('2개 이상 선택', 'Select 2 or more', '请选择2个以上', '2つ以上選択'));
+    final now = DateTime.now();
+    final dateStr = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final rand4 = (1000 + math.Random().nextInt(9000)).toString();
+    final defaultName = '이미지묶음_${dateStr}_$rand4';
+
+    final res = await Navigator.of(context).push<MergeFilesResult>(
+      PushAsideRoute(
+        builder: (_) => MergeFilesScreen(
+          kind: MergeKind.image,
+          tr: _tr,
+          defaultOutputName: defaultName,
+          onPickFiles: () async {
+            final picked = await _pickFilesWithNotice(type: FileType.image, allowMultiple: true);
+            if (picked == null) return const [];
+            return picked.files.where((f) => f.path != null).map((f) => File(f.path!)).toList();
+          },
+        ),
+      ),
+    );
+    if (res == null || res.files.isEmpty || !mounted) return;
+    await _runCreateMangaBookFromImages(res.files, res.outputName);
+  }
+
+  Future<void> _runCreateMangaBookFromImages(List<File> orderedImages, String bookTitle) async {
+    int currentStep = 0;
+    final int totalSteps = orderedImages.length + 1;
+    String progressStatus = _tr('이미지 준비 중...', 'Preparing images...', '正在准备图片...', '画像を準備中...');
+    StateSetter? progressSetState;
+
+    showPopDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          progressSetState = setDialogState;
+          final double ratio = totalSteps > 0 ? (currentStep / totalSteps).clamp(0.0, 1.0).toDouble() : 0.0;
+          return AlertDialog(
+            title: Text(_tr('이미지 합치는 중', 'Merging Images', '正在合并图片', '画像結合中')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(value: ratio),
+                const SizedBox(height: 12),
+                Text(
+                  '${(ratio * 100).toStringAsFixed(0)}% ($currentStep / ${orderedImages.length})',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Text(progressStatus, style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    try {
+      await Future.delayed(const Duration(milliseconds: 50));
+      final archive = Archive();
+      for (int i = 0; i < orderedImages.length; i++) {
+        final img = orderedImages[i];
+        final fileName = img.path.split(Platform.pathSeparator).last;
+        final ext = img.path.split('.').last.toLowerCase();
+
+        progressSetState?.call(() {
+          currentStep = i + 1;
+          progressStatus = fileName;
+        });
+        await Future.delayed(const Duration(milliseconds: 15));
+
+        final bytes = await img.readAsBytes();
+        final entryName = 'page_${i.toString().padLeft(4, '0')}.$ext';
+        archive.addFile(ArchiveFile(entryName, bytes.length, bytes));
+      }
+
+      final appDir = await getApplicationDocumentsDirectory();
+      final cleanTitle = bookTitle.replaceAll(RegExp(r'\.cbz$', caseSensitive: false), '').trim();
+      final safeTitle = (cleanTitle.isEmpty ? 'merged' : cleanTitle).replaceAll(RegExp(r'[\/:*?"<>|]'), '_');
+      final outFile = File('${appDir.path}/$safeTitle.cbz');
+      final zipBytes = ZipEncoder().encode(archive);
+      await outFile.writeAsBytes(zipBytes!);
+
+      final targetGroup = _selectedGroup == '전체' ? '미분류' : _selectedGroup;
+      await StorageService.setBookGroup(outFile.path, targetGroup);
+
+      if (mounted) Navigator.pop(context);
+      await _loadLibrary();
+      if (mounted) {
+        _showCreatedSnack(_tr('저장', 'Saved', '已保存', '保存'), outFile);
+      }
+    } catch (_) {
+      if (mounted) {
+        Navigator.pop(context);
+        _showNotice(_tr('실패', 'Failed', '失败', '失敗'));
+      }
     }
   }
 
@@ -2334,58 +2426,111 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
   }
 
   Future<void> _showMergeExistingPdfsDialog() async {
-    // 유료 기능 (이리ERI 프로): 무료 체험이 끝났고 사지 않았으면 구매 화면부터
     if (!await Pro.ensure(context, widget.appLang) || !mounted) return;
-    final existingPdfs = _allBooks.where((f) {
-      final ext = f.path.split('.').last.toLowerCase();
-      return ext == 'pdf';
-    }).toList();
+    final now = DateTime.now();
+    final dateStr = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final rand4 = (1000 + math.Random().nextInt(9000)).toString();
+    final defaultName = '통합PDF_${dateStr}_$rand4';
 
-    if (existingPdfs.isEmpty) {
-      final result = await _pickFilesWithNotice(
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-        allowMultiple: true,
-      );
-      if (result != null && result.files.length >= 2) {
-        final files = result.files.where((f) => f.path != null).map((f) => File(f.path!)).toList();
-        await _createMergedPdfFromFiles(files, deleteSourceAfter: false);
-      } else if (mounted) {
-        _showNotice(_tr('2개 이상 선택', 'Select 2 or more', '请选择2个以上', '2つ以上選択'));
+    final res = await Navigator.of(context).push<MergeFilesResult>(
+      PushAsideRoute(
+        builder: (_) => MergeFilesScreen(
+          kind: MergeKind.pdf,
+          tr: _tr,
+          defaultOutputName: defaultName,
+          onPickFiles: () async {
+            final picked = await _pickFilesWithNotice(
+              type: FileType.custom,
+              allowedExtensions: ['pdf'],
+              allowMultiple: true,
+            );
+            if (picked == null) return const [];
+            return picked.files.where((f) => f.path != null).map((f) => File(f.path!)).toList();
+          },
+        ),
+      ),
+    );
+    if (res == null || res.files.isEmpty || !mounted) return;
+    await _runMergePdfsDirect(res.files, res.outputName);
+  }
+
+  Future<void> _runMergePdfsDirect(List<File> orderedPdfs, String rawTitle) async {
+    final cleanTitle = rawTitle.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').trim();
+    final safeTitle = (cleanTitle.isEmpty ? 'merged' : cleanTitle).replaceAll(RegExp(r'[\/:*?"<>|]'), '_');
+
+    int currentStep = 0;
+    final int totalSteps = orderedPdfs.length;
+    String progressStatus = _tr('PDF 준비 중...', 'Preparing PDFs...', '正在准备 PDF...', 'PDFを準備中...');
+    StateSetter? progressSetState;
+
+    _pdfChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onPdfMergeProgress') {
+        final args = call.arguments as Map?;
+        if (args != null) {
+          final int cur = (args['current'] as num?)?.toInt() ?? 1;
+          final String fName = (args['fileName'] ?? '').toString();
+          progressSetState?.call(() {
+            currentStep = cur;
+            progressStatus = fName;
+          });
+        }
       }
-      return;
-    }
+      return null;
+    });
 
-    final result = await showPopDialog<Object?>(
+    showPopDialog(
       context: context,
-      builder: (ctx) => _FileMergeSelectDialog(
-        files: existingPdfs,
-        tr: _tr,
-        displayName: (f) => _formatDisplayFileName(f.path.split(Platform.pathSeparator).last),
-        title: _tr('PDF 합치기', 'Merge PDFs', '合并 PDF', 'PDF結合'),
-        mergeLabel: _tr('선택한 PDF 합치기', 'Merge Selected PDFs', '合并所选 PDF', '選択したPDFを結合'),
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          progressSetState = setDialogState;
+          final double ratio = totalSteps > 0 ? (currentStep / totalSteps).clamp(0.0, 1.0).toDouble() : 0.0;
+          return AlertDialog(
+            title: Text(_tr('PDF 합치는 중', 'Merging PDFs', '正在合并 PDF', 'PDF結合中')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(value: currentStep > 0 ? ratio : null),
+                const SizedBox(height: 12),
+                Text(
+                  '${(ratio * 100).toStringAsFixed(0)}% ($currentStep / ${orderedPdfs.length})',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Text(progressStatus, style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          );
+        },
       ),
     );
 
-    if (result == 'browse') {
-      final picked = await _pickFilesWithNotice(
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-        allowMultiple: true,
-      );
-      if (picked != null && picked.files.length >= 2) {
-        final files = picked.files.where((f) => f.path != null).map((f) => File(f.path!)).toList();
-        await _createMergedPdfFromFiles(files, deleteSourceAfter: false);
-      } else if (mounted) {
-        _showNotice(_tr('2개 이상 선택', 'Select 2 or more', '请选择2个以上', '2つ以上選択'));
-      }
-      return;
-    }
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final outPath = '${appDir.path}/$safeTitle.pdf';
 
-    if (result is List<String> && result.length >= 2) {
-      final fileByPath = {for (final f in existingPdfs) f.path: f};
-      final chosen = result.map((p) => fileByPath[p]!).toList();
-      await _createMergedPdfFromFiles(chosen, deleteSourceAfter: true);
+      await _pdfChannel.invokeMethod('mergePdfs', {
+        'inputPaths': orderedPdfs.map((f) => f.path).toList(),
+        'outputPath': outPath,
+      });
+
+      final outFile = File(outPath);
+      final targetGroup = _selectedGroup == '전체' ? '미분류' : _selectedGroup;
+      await StorageService.setBookGroup(outFile.path, targetGroup);
+
+      if (mounted) Navigator.pop(context);
+      await _loadLibrary();
+
+      if (mounted) {
+        _showCreatedSnack(_tr('저장', 'Saved', '已保存', '保存'), outFile);
+      }
+    } catch (_) {
+      if (mounted) {
+        Navigator.pop(context);
+        _showNotice(_tr('실패', 'Failed', '失败', '失敗'));
+      }
+    } finally {
+      _pdfChannel.setMethodCallHandler(null);
     }
   }
 
