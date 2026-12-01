@@ -333,7 +333,7 @@ Widget toolbarSettingsRow(BuildContext context, {required Widget icon, required 
     padding: const EdgeInsets.only(right: 8),
     child: Row(
       children: [
-        leading ?? const SizedBox(width: 40),
+        leading ?? const SizedBox(width: 18),
         SizedBox(width: 28, child: Center(child: icon)),
         const SizedBox(width: 12),
         Expanded(
@@ -601,22 +601,27 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
           index: index,
           child: toolbarSettingsRow(
             context,
-            // 손잡이(≡): 그룹 목록의 손잡이와 같은 모양, 끌어서 순서 바꾸기 (줄을 길게 눌러도 됨)
-            // 손잡이를 끄는 동안 밑에서 올라온 창이 같이 내려가지 않게
-            leading: Listener(
-              onPointerDown: (_) => ViewerSheetPull.hold(rowCtx, true),
-              onPointerUp: (_) => ViewerSheetPull.hold(rowCtx, false),
-              onPointerCancel: (_) => ViewerSheetPull.hold(rowCtx, false),
-              child: ReorderableDragStartListener(
-                index: index,
-                child: SizedBox(width: 40, height: 56, child: Icon(Icons.drag_handle, size: 20, color: cs.onSurfaceVariant.withValues(alpha: 0.7))),
-              ),
-            ),
             icon: icon,
             label: label,
             note: note,
             dim: hidden,
-            trailing: _hideButton(hidden: hidden, onTap: () => _toggleHidden(group, id)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _hideButton(hidden: hidden, onTap: () => _toggleHidden(group, id)),
+                const SizedBox(width: 14),
+                // 손잡이(≡): 체크 표시 오른쪽에 충분한 간격을 두고 배치 (오터치 방지)
+                Listener(
+                  onPointerDown: (_) => ViewerSheetPull.hold(rowCtx, true),
+                  onPointerUp: (_) => ViewerSheetPull.hold(rowCtx, false),
+                  onPointerCancel: (_) => ViewerSheetPull.hold(rowCtx, false),
+                  child: ReorderableDragStartListener(
+                    index: index,
+                    child: SizedBox(width: 38, height: 56, child: Icon(Icons.drag_handle, size: 20, color: cs.onSurfaceVariant.withValues(alpha: 0.7))),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -788,7 +793,7 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
     final bool compactPreview = screen.height < 580;
 
     final List<_RowEntry> entries = [
-      _RowEntry.head(_topHead, tr('상단바', 'Top bar', '顶部栏', '上部バー'), trailing: '${_visibleTop(_l)}'),
+      _RowEntry.head(_topHead, tr('상단바', 'Top bar', '顶部栏', '上部バー')),
       for (final id in _l.top) _RowEntry.item(_ToolGroup.main, id),
       _RowEntry.head(_barHead, tr('뷰어 도구', 'Viewer Tools', '阅读器工具', 'ビューアーツール')),
       for (final id in _l.bar) _RowEntry.item(_ToolGroup.main, id),

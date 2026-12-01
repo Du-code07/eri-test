@@ -159,6 +159,7 @@ class _GroupDropdownPanelState extends State<_GroupDropdownPanel> {
     required Widget leading,
     required String label,
     VoidCallback? onMore,
+    int? dragIndex,
   }) {
     final cs = Theme.of(context).colorScheme;
     final bool sel = value == r.selected;
@@ -194,13 +195,30 @@ class _GroupDropdownPanelState extends State<_GroupDropdownPanel> {
                       style: (Theme.of(context).textTheme.labelLarge ?? const TextStyle()).copyWith(color: cs.onSurface, fontWeight: FontWeight.w700)),
                 ),
               ),
-              if (onMore != null)
+              if (onMore != null) ...[
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.more_horiz, size: 20, color: cs.onSurfaceVariant),
                   onPressed: onMore,
-                )
-              else
+                ),
+                if (dragIndex != null) ...[
+                  const SizedBox(width: 6),
+                  Listener(
+                    onPointerDown: (_) => BottomRise.holdPull(context, true),
+                    onPointerUp: (_) => BottomRise.holdPull(context, false),
+                    onPointerCancel: (_) => BottomRise.holdPull(context, false),
+                    child: ReorderableDragStartListener(
+                      index: dragIndex,
+                      child: SizedBox(
+                        width: 36,
+                        height: 46,
+                        child: Icon(Icons.drag_handle, size: 20, color: cs.onSurfaceVariant.withValues(alpha: 0.7)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ] else
                 const SizedBox(width: 14),
             ]),
           ),
@@ -303,6 +321,7 @@ class _GroupDropdownPanelState extends State<_GroupDropdownPanel> {
                 leading: r.leadingOf(g),
                 label: r.labelOf(g),
                 onMore: () => _groupMenu(rowCtx, g),
+                dragIndex: index,
               ),
             ),
           ),

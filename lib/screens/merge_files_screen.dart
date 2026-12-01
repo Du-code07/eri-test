@@ -295,6 +295,7 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
                     tooltip: _tr('제외', 'Remove', '移除', '削除'),
                     onPressed: () => setState(() => _entries.removeAt(index)),
                   ),
+                  const SizedBox(width: 10),
                   // 순서 변경 손잡이 (도구 설정과 동일한 방식)
                   ReorderableDragStartListener(
                     index: index,
