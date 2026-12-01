@@ -1222,6 +1222,10 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             'Redesigned PDF & Image Merge into a dedicated screen with drag-to-reorder handles and live output file preview',
             '将 PDF 与图片合并全面改版为支持拖动排序与结果预览的专用界面',
             'PDF・画像結合をドラッグ並べ替えと出力プレビュー対応の専用画面に全面刷新'),
+        _tr('시작 화면 애니메이션을 리뉴얼하고 3가지 이리 애니메이션 랜덤 재생 추가',
+            'Refreshed the splash screen animation and added 3 randomized mascot animations',
+            '焕新启动画面动画并新增 3 种随机播放动画',
+            '起動画面アニメーションを刷新し、3種類のランダム再生を追加'),
       ];
       await showCenterDialog<void>(
         context: context,

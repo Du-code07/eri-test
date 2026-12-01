@@ -158,6 +158,7 @@ class StorageService {
     railGroups = prefs.getStringList('rail_groups_v184') ?? <String>[];
     railPosition = prefs.getString('simple_rail_pos_v1') == 'left' ? 'left' : 'right';
     guidePromptShown = prefs.getBool('guide_prompt_shown_v1') ?? false;
+    splashFirstRunDone = prefs.getBool('splash_first_run_done_v1') ?? false;
     lastSeenAppVersion = prefs.getString('last_seen_app_version_v1');
     // 신규 설치 직후: 업데이트 내역 창이 첫 실행·재실행에서 절대 뜨지 않도록 현재 버전을 즉시 기록
     if (lastSeenAppVersion == null && !guidePromptShown) {
@@ -343,6 +344,13 @@ class StorageService {
 
   /// 앱 처음 시작 후 메인화면에서 가이드 유도 안내를 이미 보여 주었는지
   static bool guidePromptShown = false;
+  static bool splashFirstRunDone = false;
+
+  static Future<void> markSplashFirstRunDone() async {
+    splashFirstRunDone = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('splash_first_run_done_v1', true);
+  }
 
   /// 업데이트 내역 창: 마지막으로 확인한 앱 버전
   static const String currentAppVersion = '1.0.6';

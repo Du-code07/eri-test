@@ -20,8 +20,23 @@ class SplashOverlay extends StatefulWidget {
 
 class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProviderStateMixin {
   static const int _totalMs = 4100;
-  static const String _animAsset = 'assets/splash/splash_anim.webp';
+  static const List<String> _animAssets = [
+    'assets/splash/splash_anim.webp',
+    'assets/splash/splash_anim_2.webp',
+    'assets/splash/splash_anim_3.webp',
+  ];
   static const String _stillAsset = 'assets/splash/splash_still.webp';
+
+  late final String _chosenAsset = _pickSplashAsset();
+
+  static String _pickSplashAsset() {
+    if (Anim.off.value) return _stillAsset;
+    if (!StorageService.splashFirstRunDone) {
+      StorageService.markSplashFirstRunDone();
+      return _animAssets[0];
+    }
+    return _animAssets[math.Random().nextInt(_animAssets.length)];
+  }
 
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: _totalMs));
 
@@ -40,7 +55,7 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    final String target = Anim.off.value ? _stillAsset : _animAsset;
+    final String target = _chosenAsset;
     precacheImage(AssetImage(target), context)
         .catchError((_) {})
         .timeout(const Duration(milliseconds: 600), onTimeout: () {})
@@ -85,7 +100,7 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
     final Color subFg = Theme.of(context).colorScheme.onSurfaceVariant;
     final Color sig = AppColors.of(context);
     const double animSize = 210;
-    final String assetPath = Anim.off.value ? _stillAsset : _animAsset;
+    final String assetPath = _chosenAsset;
 
     return Material(
       type: MaterialType.transparency,
