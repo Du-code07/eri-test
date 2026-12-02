@@ -1533,7 +1533,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   // 탭 칸·음량 버튼·S펜: 읽기 방향(우→좌)과 상관없이 늘 읽는 순서로 다음/이전
   void _turnNext() {
     setState(() => _activeStrokePoints.clear());
-    if (_flatSlide2PageOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
+    if (_flatSlideOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
       _curlTurn(_isMangaRtlMode ? 1.0 : -1.0);
       return;
     }
@@ -1542,7 +1542,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   void _turnPrev() {
     setState(() => _activeStrokePoints.clear());
-    if (_flatSlide2PageOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
+    if (_flatSlideOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
       _curlTurn(_isMangaRtlMode ? -1.0 : 1.0);
       return;
     }
@@ -2594,11 +2594,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       // PPT·엑셀은 책처럼 넘기지 않음. '애니메이션 멈추기'를 켜도 책처럼 넘기기는 그대로
       StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation;
 
-  /// 슬라이드 2페이지를 지원하는 모든 파일(한글·워드·TXT·EPUB)에서 책처럼 넘기기 꺼짐 시 PDF와 동일한 옆으로 밀기 애니메이션 사용
-  bool get _flatSlide2PageOn =>
-      !StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation && _bookmarkSpreadNow;
+  /// 슬라이드로 넘기는 파일(한글·워드·TXT·EPUB): 책처럼 넘기기가 꺼져 있으면 한 쪽·두 쪽 모두 PDF처럼 옆으로 밀어 넘김
+  bool get _flatSlideOn =>
+      !StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation;
 
-  bool get _slideAnimOn => _curlOn || _flatSlide2PageOn;
+  bool get _slideAnimOn => _curlOn || _flatSlideOn;
 
   /// 종이처럼 넘기기/평면 슬라이드 설정이 바뀌면 EPUB 책 화면 스스로의 밀어 넘기기를 끄고/켬
   void _syncCurlSwipe() {
@@ -2629,7 +2629,29 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     liveReady: _curlLiveReady,
     // 이전 쪽으로 되돌아올 때: 다음 쪽으로 넘어오며 떠나온 쪽 그림을 바로 씀 (글이 깜빡이지 않게)
     reverseFront: _takeBackShot,
+    // 옆으로 밀기: 지나온 쪽 그림이나 전에 저장해 둔 쪽 화면을 바로 밀어 넣음 (새 쪽이 그려지길 기다리지 않게)
+    incomingGuess: _incomingGuess,
   )..addListener(_onBookCurlChanged);
+
+  Future<ui.Image?> _incomingGuess(int dir) async {
+    if (dir < 0) {
+      final ui.Image? back = _takeBackShot();
+      if (back != null) return back;
+    }
+    if (!_snapEligible || _isTxt || _docVertical || _epubZoomScale > 1.03) return null;
+    final int target = _docPage + dir * _snapStep;
+    if (target < 0 || (_docPageCount > 0 && target >= _docPageCount)) return null;
+    final File? file = _snapFile(target);
+    if (file == null || !file.existsSync()) return null;
+    try {
+      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      final img = (await codec.getNextFrame()).image;
+      codec.dispose();
+      return img;
+    } catch (_) {
+      return null;
+    }
+  }
 
   // 지나온 쪽 그림들 (최근 10장, 한 장에 화면 한 장 크기 메모리). key = 그 쪽에서 다음 쪽으로 넘어가 도착한 쪽의 자리
   final List<({ui.Image image, String? key})> _backShots = [];
@@ -3531,18 +3553,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   Widget _curlStage(Widget content) {
     _queueMemoSync();
-    // 옆으로 밀어 넘기기: 넘긴 실제 화면을 옆에서 밀어 넣음.
-    // 감싸는 모양이 늘 같아야 함 (넘길 때만 감싸면 문서 화면이 새로 만들어져 문서를 처음부터 다시 열고 쪽이 넘어가지 않음)
-    final Widget liveContent = AnimatedBuilder(
-      animation: _book,
-      builder: (_, child) => Transform.translate(offset: Offset(_book.flatSlideIncomingDx, 0), child: child),
-      child: content,
-    );
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        liveContent,
+        content,
         // 저장된 메모: 넘기는 종이 밑 (넘길 때 함께 넘어가고, 새 쪽 메모는 드러나는 만큼만 보임).
         // 한글·워드 스크롤 보기는 문서가 쪽 위에 직접 그림 (쪽과 함께 스크롤)
         if (_memoStrokes.isNotEmpty && !_docVertical && !_slideShow && !_isHwpEditMode && !_memoLayoutPending)
@@ -3580,7 +3595,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           child: BookCurlLayer(
             drag: _book,
             // 넘어가는 종이 뒷면·빈 곳 색: 지금 보는 배경색 (세피아면 세피아. 앱이 다크여도 검게 보이지 않게)
-            paper: _getBgColor(),
+            // 한글·워드·TXT는 쪽 밖 바탕(간격 색)과 같게: 새 쪽이 오기 전 빈 곳이 하얗게 번쩍이지 않게
+            paper: _isOfflineDocument ? kViewerGapColor : _getBgColor(),
             texture: _isPaperTheme ? BookCurlLayer.paperTexture(() => mounted ? setState(() {}) : null) : null,
             // 한 쪽 보기 종이 뒷면: 파일 안 테마를 따름 (라이트 = 흰 종이, 다크 = 검은 종이, 세피아 = 종이 질감)
             backside: _epubBgTheme == 'dark' ? _getBgColor() : (_isPaperTheme ? null : Colors.white),

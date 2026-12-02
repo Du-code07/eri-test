@@ -1117,11 +1117,13 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
 
   /// 목록·표지를 맨 위에서 아래로 당기면 새로 고침 (고르는 중에는 끔)
   Widget _withPullRefresh(Widget child) {
-    if (_isSelectionMode) return child;
+    // 여러 개 고르는 동안에는 당겨서 새로고침만 끔. 감싸는 모양은 그대로 둠
+    // (고르기에 들어갈 때 감싸는 것을 빼면 목록이 새로 만들어져 맨 위로 올라가던 문제)
     return RefreshIndicator(
       color: AppColors.onSig(context),
       backgroundColor: AppColors.of(context),
       onRefresh: _refreshLibrary,
+      notificationPredicate: (n) => !_isSelectionMode && n.depth == 0,
       child: child,
     );
   }

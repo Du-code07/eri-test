@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -908,7 +909,7 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
                     },
                     buildDefaultDragHandles: false,
                     physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                    cacheExtent: 640,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(640),
                     padding: EdgeInsets.zero,
                     onReorderStart: (_) {
                       ViewerSheetPull.hold(context, true);
