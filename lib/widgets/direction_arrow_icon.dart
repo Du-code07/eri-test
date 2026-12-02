@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
+import 'app_colors.dart';
 
 /// 읽기 방향 아이콘: 엇갈린 두 화살표(⇄). 위는 →(좌→우), 아래는 ←(우→좌).
 /// 기본은 지금 읽는 방향의 화살표만 시그니처 색, [monochrome]이 true면 도구 목록용 단색
