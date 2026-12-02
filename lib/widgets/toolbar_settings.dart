@@ -214,7 +214,7 @@ Widget toolbarCatalogIcon(String id, Color color, {double size = 20}) => switch 
       'display' => pageDisplayGlyph('auto', size: size, color: color),
       'trim' => Icon(Icons.fit_screen_rounded, color: color, size: size),
       'mode' => PageModeIcon(mode: 'tap', size: size, color: color),
-      'direction' => DirectionArrowIcon(rightToLeft: false, size: size - 2, color: color),
+      'direction' => DirectionArrowIcon(rightToLeft: false, size: size - 2, color: color, monochrome: true),
       'fontsize' => Icon(Icons.format_size_rounded, color: color, size: size),
       'memo' => MemoToolIcon(kind: 'memo', color: color, size: size + 2),
       'edit' => Icon(Icons.edit_note_rounded, color: color, size: size + 2),

@@ -276,6 +276,8 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     return ResizeImage.resizeIfNeeded(cw, null, FileImage(_imagePages[pageIndex]));
   }
 
+  Timer? _pageSettleTimer;
+
   void _precacheAround(int page) {
     if (!mounted || _imagePages.isEmpty) return;
     final int step = _lastIsSpreadMode ? 2 : 1;
@@ -283,7 +285,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     // 앞뒤 2개 스프레드(최대 6장)를 실제 표시와 동일한 ResizeImage 키로 미리 디코딩해 슬라이드 2페이지 버벅임 제거
     for (int i = base - step; i < base + step * 3; i++) {
       if (i < 0 || i >= _imagePages.length) continue;
-      _ensurePageDimensionLoaded(i);
+      _ensurePageDimensionLoaded(i, rebuild: false);
       precacheImage(_pageImageProvider(i, context, _lastIsSpreadMode), context).catchError((_) {});
     }
   }
@@ -383,6 +385,8 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
   @override
   void initState() {
     super.initState();
+    final cache = PaintingBinding.instance.imageCache;
+    if (cache.maximumSizeBytes < (256 << 20)) cache.maximumSizeBytes = 256 << 20;
     _tintHold.open(); // 파일을 보는 동안 편안한 모드 덮개를 걷음
     _zoomController.addListener(_onZoomMoved);
     ToolbarLayout.current.addListener(_onToolbarLayout); // 도구 모음 설정에서 아이콘 배치를 바꾸면 바로 다시 그림
@@ -538,24 +542,32 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
 
 
   Future<Size> _getImageDimension(File file) async {
+    final quick = readImageSizeSync(file.path);
+    if (quick != null && quick.width > 0 && quick.height > 0) return quick;
     try {
       final bytes = await file.readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
-      return Size(frame.image.width.toDouble(), frame.image.height.toDouble());
+      final sz = Size(frame.image.width.toDouble(), frame.image.height.toDouble());
+      frame.image.dispose();
+      codec.dispose();
+      return sz;
     } catch (_) {
       return const Size(1000, 1400);
     }
   }
 
-  Future<void> _ensurePageDimensionLoaded(int index) async {
+  Future<void> _ensurePageDimensionLoaded(int index, {bool rebuild = true}) async {
     if (_pageImageSizes.containsKey(index) || index < 0 || index >= _imagePages.length) return;
-    final sz = await _getImageDimension(_imagePages[index]);
-    if (mounted) {
-      setState(() {
-        _pageImageSizes[index] = sz;
-      });
+    final quick = readImageSizeSync(_imagePages[index].path);
+    if (quick != null && quick.width > 0 && quick.height > 0) {
+      _pageImageSizes[index] = quick;
+      if (rebuild && mounted) setState(() {});
+      return;
     }
+    final sz = await _getImageDimension(_imagePages[index]);
+    _pageImageSizes[index] = sz;
+    if (rebuild && mounted) setState(() {});
   }
 
 
@@ -1618,6 +1630,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
   /// 확대·이동이 멈추고 잠시 뒤 보이는 부분을 선명하게 다시 그림 (원래 크기로 돌아오면 덮은 그림을 치움)
   void _onZoomMoved() {
     _sharpTimer?.cancel();
+    _pageSettleTimer?.cancel();
     if (!_isPdfFile || _pageModeScroll) return;
     if (_zoomController.value.getMaxScaleOnAxis() < 1.08) {
       _sharpSeq++;
@@ -2983,7 +2996,9 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                 },
                 onPointerUp: (event) {
                   _curlTrackUp(event);
-                  if (_activeTouchPointerIds.remove(event.pointer)) {
+                  final bool wasMulti = _activeTouchPointerIds.length >= 2;
+                  _activeTouchPointerIds.remove(event.pointer);
+                  if (wasMulti && _activeTouchPointerIds.length < 2) {
                     setState(() {});
                   }
                   if (_isStylusDown &&
@@ -2995,7 +3010,9 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                 onPointerCancel: (event) {
                   if (_book.tracking) _book.end(cancel: true);
                   _curlDownPos = null;
-                  if (_activeTouchPointerIds.remove(event.pointer)) {
+                  final bool wasMulti = _activeTouchPointerIds.length >= 2;
+                  _activeTouchPointerIds.remove(event.pointer);
+                  if (wasMulti && _activeTouchPointerIds.length < 2) {
                     setState(() {});
                   }
                   if (_isStylusDown) {
@@ -3042,12 +3059,14 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                       _currentZoomScale = 1.0;
                       _currentPage = actualPage;
                     });
-                    _ensurePageDimensionLoaded(actualPage);
-                    if (actualPage + 1 < _totalPages) _ensurePageDimensionLoaded(actualPage + 1);
-                    _precacheAround(actualPage);
-                    StorageService.saveLastPosition(_bookKey, actualPage.toString());
-                    StorageService.saveProgress(_bookKey, (actualPage + 1) / _totalPages);
-                    StorageService.savePageLabel(_bookKey, '${actualPage + 1}/$_totalPages');
+                    _pageSettleTimer?.cancel();
+                    _pageSettleTimer = Timer(const Duration(milliseconds: 110), () {
+                      if (!mounted) return;
+                      _precacheAround(actualPage);
+                      StorageService.saveLastPosition(_bookKey, actualPage.toString());
+                      StorageService.saveProgress(_bookKey, (actualPage + 1) / _totalPages);
+                      StorageService.savePageLabel(_bookKey, '${actualPage + 1}/$_totalPages');
+                    });
                   },
                   itemBuilder: (context, viewIdx) {
                     final Widget pageChild = _buildViewPageContent(viewIdx, isSpread);

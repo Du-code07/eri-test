@@ -232,6 +232,14 @@ class BookCurlDrag extends ChangeNotifier {
 
   bool get active => image != null;
 
+  /// flatSlide 진행 중 아래 실시간 문서(WebView/TXT)를 옆에서 밀어 넣을 가로 이동량
+  double get flatSlideIncomingDx {
+    if (!active || !flatSlide || size.width <= 0) return 0.0;
+    final double p = _progressOf(point.dx).clamp(0.0, 1.0);
+    final double w = size.width;
+    return fromRight ? (-p * w + w) : (p * w - w);
+  }
+
   Offset _toLocal(Offset global) {
     final box = layerKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return global;
@@ -312,18 +320,18 @@ class BookCurlDrag extends ChangeNotifier {
     _startTime = DateTime.now();
     _start = _toLocal(globalStart);
     _finger = _toLocal(globalNow);
-    paper = defaultPaper(spread, fromRight, size);
+    paper = flatSlide ? BookPaper(Offset.zero & size, fromRight ? 0.0 : size.width) : defaultPaper(spread, fromRight, size);
     bottom = _start.dy > paper.page.center.dy;
-    // 실제 종이 자리 (빈 여백은 넘어가지 않게). 그림을 찍는 동안 함께 알아봄
-    final Future<BookPaper?>? paperAsk = paperOf?.call(spread, fromRight, size).catchError((_) => null);
+    // 실제 종이 자리 (flatSlide는 전체 화면을 그대로 밀어 넘기므로 JS 왕복 생략)
+    final Future<BookPaper?>? paperAsk = flatSlide ? null : paperOf?.call(spread, fromRight, size).catchError((_) => null);
 
     ui.Image? img = pre == null ? null : await pre;
-    // 미리 찍은 그림이 빈 화면(아직 그려지기 전)이면 다시 찍음
-    if (img != null && await looksBlank(img)) {
+    // 미리 찍은 그림이 빈 화면(아직 그려지기 전)이면 다시 찍음 (flatSlide는 GPU->CPU 픽셀 검사 생략)
+    if (img != null && !flatSlide && await looksBlank(img)) {
       img.dispose();
       img = null;
     }
-    img ??= await _captureSolid();
+    img ??= flatSlide ? await capture() : await _captureSolid();
     final BookPaper? found = paperAsk == null ? null : await paperAsk;
     if (gen != _gen) {
       img?.dispose();
@@ -360,7 +368,7 @@ class BookCurlDrag extends ChangeNotifier {
     // 종이 색은 넘기기를 늦추지 않도록 따로 알아내 오는 대로 씀
     // (그림은 실제 화소 크기라 층 좌표의 종이 자리를 그림 좌표로 바꿔서)
     paperTone = null;
-    if (wantPaperTone) {
+    if (wantPaperTone && !flatSlide) {
       final double sx = size.width > 0 ? img.width / size.width : 1, sy = size.height > 0 ? img.height / size.height : 1;
       paperToneOf(img, Rect.fromLTRB(paper.page.left * sx, paper.page.top * sy, paper.page.right * sx, paper.page.bottom * sy)).then((c) {
         if (gen != _gen || c == null) return;
@@ -391,13 +399,18 @@ class BookCurlDrag extends ChangeNotifier {
       live.value = true;
       if (!(_liveDone?.isCompleted ?? true)) _liveDone!.complete();
       _frontArrived();
-      // 한 쪽 보기는 새 쪽 그림이 필요 없음 (뒷면은 종이). 두 쪽 보기만 넘어가는 장 뒷면에 쓸 그림을 찍음
-      if (!spread) {
+      // 한 쪽 보기와 flatSlide(실시간 화면 평행이동)는 새 쪽 스크린샷을 다시 찍지 않음
+      if (!spread || flatSlide) {
         if (!(_afterReady?.isCompleted ?? true)) _afterReady!.complete();
         return;
       }
     }
     if (!(_liveDone?.isCompleted ?? true)) _liveDone!.complete();
+    if (flatSlide) {
+      live.value = true;
+      if (!(_afterReady?.isCompleted ?? true)) _afterReady!.complete();
+      return;
+    }
     if (turned) {
       // 넘긴 뒤 새 쪽 그림: 들린 자리와(두 쪽 보기는) 넘어가는 장 뒷면에 씀.
       // 새 쪽이 다 그려지길 기다린 뒤 찍고, 빈 화면(검정·흰색)이 찍히면 버리고 다시 찍음 (아직 없으면 종이색으로 보임)
@@ -518,7 +531,7 @@ class BookCurlDrag extends ChangeNotifier {
     final Offset done = reverse ? corner : _target, undo = reverse ? _target : corner;
     _to = commit ? done : undo;
     final double dist = (_to.dx - _from.dx).abs() / math.max(1.0, (corner.dx - _target.dx).abs());
-    _anim.duration = Duration(milliseconds: (160 + 380 * dist).round()); // '애니메이션 끄기'와 상관없이 움직임
+    _anim.duration = Duration(milliseconds: flatSlide ? (130 + 180 * dist).round() : (160 + 380 * dist).round()); // '애니메이션 끄기'와 상관없이 움직임
     _anim.value = 0;
     await _anim.animateTo(1, curve: Curves.easeOutCubic);
     if (gen != _gen) return;
@@ -743,21 +756,16 @@ class BookCurlPainter extends CustomPainter {
     final double dpr = ui.PlatformDispatcher.instance.views.isEmpty ? 1.0 : ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
     final Paint crisp = Paint()..filterQuality = FilterQuality.none;
     Paint flat(ui.Image im) => (im.width - size.width * dpr).abs() < 2.5 ? crisp : paint;
-    // PDF PageView와 동일한 평면 좌우 슬라이드 애니메이션 (슬라이드 2페이지 통일)
+    // PDF PageView와 동일한 평면 좌우 슬라이드 애니메이션 (실시간 아래 화면은 Transform.translate로 동시 이동)
     if (flatSlide) {
       final double p = slideProgress.clamp(0.0, 1.0);
       final double dx = fromRight ? (-p * w) : (p * w);
       final Rect imgDst = dstOf(image).shift(Offset(dx, 0));
-      final ui.Image? nxt = after;
-      if (nxt != null) {
-        _ground(canvas, full);
-        final Rect nxtDst = dstOf(nxt).shift(Offset(fromRight ? (dx + w) : (dx - w), 0));
-        canvas.drawImageRect(nxt, srcOf(nxt), nxtDst, flat(nxt));
-        canvas.drawImageRect(image, srcOf(image), imgDst, flat(image));
-      } else {
-        // 다음 쪽이 아직 준비되지 않았으면 드러나는 영역에 실시간 아래 화면이 보이도록 image만 이동해 그림
-        canvas.drawImageRect(image, srcOf(image), imgDst, flat(image));
+      if (!live) {
+        final Rect incoming = fromRight ? Rect.fromLTRB(dx + w, 0, w, h) : Rect.fromLTRB(0, 0, dx, h);
+        if (!incoming.isEmpty) _ground(canvas, incoming);
       }
+      canvas.drawImageRect(image, srcOf(image), imgDst, flat(image));
       return;
     }
 

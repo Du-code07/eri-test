@@ -1534,11 +1534,19 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   // 탭 칸·음량 버튼·S펜: 읽기 방향(우→좌)과 상관없이 늘 읽는 순서로 다음/이전
   void _turnNext() {
     setState(() => _activeStrokePoints.clear());
+    if (_flatSlide2PageOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
+      _curlTurn(_isMangaRtlMode ? 1.0 : -1.0);
+      return;
+    }
     _readerNext();
   }
 
   void _turnPrev() {
     setState(() => _activeStrokePoints.clear());
+    if (_flatSlide2PageOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
+      _curlTurn(_isMangaRtlMode ? -1.0 : 1.0);
+      return;
+    }
     _readerPrevious();
   }
 
@@ -2587,17 +2595,17 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       // PPT·엑셀은 책처럼 넘기지 않음. '애니메이션 멈추기'를 켜도 책처럼 넘기기는 그대로
       StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation;
 
-  /// 슬라이드 2페이지를 지원하는 모든 파일(한글·워드·TXT)에서 책처럼 넘기기 꺼짐 시 PDF와 동일한 옆으로 밀기 애니메이션 사용
+  /// 슬라이드 2페이지를 지원하는 모든 파일(한글·워드·TXT·EPUB)에서 책처럼 넘기기 꺼짐 시 PDF와 동일한 옆으로 밀기 애니메이션 사용
   bool get _flatSlide2PageOn =>
-      !StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && _isOfflineDocument && !_isSpreadsheet && !_slideShow && !_isPresentation && _bookmarkSpreadNow;
+      !StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation && _bookmarkSpreadNow;
 
   bool get _slideAnimOn => _curlOn || _flatSlide2PageOn;
 
-  /// 종이처럼 넘기기 설정이 바뀌면 EPUB 책 화면 스스로의 밀어 넘기기를 끄고/켬
+  /// 종이처럼 넘기기/평면 슬라이드 설정이 바뀌면 EPUB 책 화면 스스로의 밀어 넘기기를 끄고/켬
   void _syncCurlSwipe() {
     if (_isOfflineDocument) return;
     try {
-      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_curlOn);
+      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_slideAnimOn);
     } catch (_) {}
   }
 
@@ -3524,11 +3532,19 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   Widget _curlStage(Widget content) {
     _queueMemoSync();
+    final Widget liveContent = AnimatedBuilder(
+      animation: _book,
+      builder: (_, child) {
+        if (!_book.active || !_book.flatSlide) return child!;
+        return Transform.translate(offset: Offset(_book.flatSlideIncomingDx, 0), child: child);
+      },
+      child: content,
+    );
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        content,
+        liveContent,
         // 저장된 메모: 넘기는 종이 밑 (넘길 때 함께 넘어가고, 새 쪽 메모는 드러나는 만큼만 보임).
         // 한글·워드 스크롤 보기는 문서가 쪽 위에 직접 그림 (쪽과 함께 스크롤)
         if (_memoStrokes.isNotEmpty && !_docVertical && !_slideShow && !_isHwpEditMode && !_memoLayoutPending)

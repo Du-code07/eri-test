@@ -4000,7 +4000,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           tooltip: _tr('모두 복원하기', 'Restore All', '全部恢复', 'すべて復元'),
-                          icon: const RestoreArcIcon(size: 20),
+                          icon: const RestoreArcIcon(size: 20, color: Colors.blueAccent),
                           onPressed: () async {
                             final confirmRestoreAll = await showPopDialog<bool>(
                               context: ctx,
