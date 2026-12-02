@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
 /// 읽기 방향 아이콘: 엇갈린 두 화살표(⇄). 위는 →(좌→우), 아래는 ←(우→좌).
-/// 기본은 지금 읽는 방향의 화살표만 시그니처 색, [monochrome]이 true면 도구 목록용 단색
+/// 기본은 지금 읽는 방향의 화살표만 시그니처 색(나머지는 흰색), [monochrome]이 true면 도구 목록용 단색
 class DirectionArrowIcon extends StatelessWidget {
   const DirectionArrowIcon({
     super.key,
@@ -22,7 +22,7 @@ class DirectionArrowIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final Color baseColor = color ?? Colors.white;
     final Color activeColor = monochrome ? baseColor : AppColors.of(context);
-    final Color idleColor = monochrome ? baseColor : baseColor.withValues(alpha: 0.42);
+    final Color idleColor = baseColor; // 지금 방향이 아닌 화살표도 흐리게 하지 않고 흰색 그대로
     return SizedBox(
       width: size,
       height: size,

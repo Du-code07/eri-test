@@ -7,7 +7,6 @@ import '../services/storage_service.dart';
 import 'app_colors.dart';
 import 'group_stack_icon.dart';
 import 'pop_dialog.dart';
-import 'sheet_pull_to_close.dart';
 import 'ui_scale.dart';
 import 'viewer_dialogs.dart' show showViewerDialog, viewerPanel;
 

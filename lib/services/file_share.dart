@@ -19,7 +19,7 @@ Future<void> shareFile(BuildContext context, String path, {String? title}) async
     });
     if (ok != true) throw Exception('share failed');
   } catch (_) {
-    if (context.mounted) showAppToast(context, tr('실패', 'Failed', '失败', '失敗'), fromTop: true);
+    if (context.mounted) showAppToast(context, tr('실패', 'Failed', '失败', '失敗'));
   }
 }
 

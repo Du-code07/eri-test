@@ -25,16 +25,7 @@ void dismissAppToast() {
 
 /// 모든 화면(메인·하위창·뷰어)에서 상단에 단 1개만 표시되는 통일 안내창.
 /// 4.5초간 표시되며, 화면 어디든 터치하면 터치 동작을 방해하지 않고 바로 사라짐.
-void showAppToast(
-  BuildContext context,
-  String message, {
-  bool fromTop = true,
-  bool aboveBottomBar = false,
-  Duration duration = const Duration(milliseconds: 4500),
-  Widget? content,
-  String? actionLabel,
-  VoidCallback? onAction,
-}) {
+void showAppToast(BuildContext context, String message) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
 
@@ -49,7 +40,6 @@ void showAppToast(
     builder: (ctx) => _AppToastOverlay(
       key: key,
       message: message,
-      content: content,
       topOffset: topOffset,
       onDismissed: () {
         if (identical(_activeAppToast, entry)) {
@@ -72,13 +62,11 @@ class _AppToastOverlay extends StatefulWidget {
   const _AppToastOverlay({
     super.key,
     required this.message,
-    this.content,
     required this.topOffset,
     required this.onDismissed,
   });
 
   final String message;
-  final Widget? content;
   final double topOffset;
   final VoidCallback onDismissed;
 
@@ -139,8 +127,7 @@ class _AppToastOverlayState extends State<_AppToastOverlay> with SingleTickerPro
   @override
   Widget build(BuildContext context) {
     final bool dark = Theme.of(context).brightness == Brightness.dark;
-    final Widget body = widget.content ??
-        Text(
+    final Widget body = Text(
           widget.message,
           textAlign: TextAlign.center,
           maxLines: 2,

@@ -272,16 +272,14 @@ class _MyEbookAppState extends State<MyEbookApp> with SingleTickerProviderStateM
         onSecondaryContainer: AppColors.onSignature,
       );
     } else {
-      // 다크: 순수 검정 다크 모드 켜짐 시 OLED 절전용 #000000 바탕 사용
-      final bool oled = StorageService.pureBlackDark.value;
       scheme = scheme.copyWith(
-        surface: oled ? Colors.black : const Color(0xFF141416),
+        surface: const Color(0xFF141416),
         onSurface: const Color(0xFFE6E6E9),
         onSurfaceVariant: const Color(0xFFB4B4BA),
-        surfaceContainerLowest: oled ? Colors.black : const Color(0xFF0E0E10),
-        surfaceContainerLow: oled ? const Color(0xFF0A0A0A) : const Color(0xFF1A1A1D),
-        surfaceContainer: oled ? const Color(0xFF111113) : const Color(0xFF1F1F22),
-        surfaceContainerHigh: oled ? const Color(0xFF1A1A1D) : const Color(0xFF29292D),
+        surfaceContainerLowest: const Color(0xFF0E0E10),
+        surfaceContainerLow: const Color(0xFF1A1A1D),
+        surfaceContainer: const Color(0xFF1F1F22),
+        surfaceContainerHigh: const Color(0xFF29292D),
         surfaceContainerHighest: sig,
         primary: const Color(0xFFE6E6E9),
         onPrimary: const Color(0xFF1A1A1C),
@@ -291,11 +289,9 @@ class _MyEbookAppState extends State<MyEbookApp> with SingleTickerProviderStateM
         onSecondaryContainer: Colors.white,
       );
     }
-    final bool oledDark = b == Brightness.dark && StorageService.pureBlackDark.value;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: oledDark ? Colors.black : null,
       // 애니메이션 멈추기: 화면 넘어갈 때도 바로
       pageTransitionsTheme: Anim.off.value
           ? const PageTransitionsTheme(builders: {
@@ -315,7 +311,6 @@ class _MyEbookAppState extends State<MyEbookApp> with SingleTickerProviderStateM
       // 제목 느낌의 글씨는 모두 굵게 (상단바 제목·창 제목·항목 제목)
       textTheme: _boldTitles,
       appBarTheme: AppBarTheme(
-        backgroundColor: oledDark ? Colors.black : null,
         iconTheme: IconThemeData(size: 21, color: scheme.onSurface),
         actionsIconTheme: IconThemeData(size: 21, color: scheme.onSurfaceVariant),
       ),
@@ -397,13 +392,10 @@ class _MyEbookAppState extends State<MyEbookApp> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String?>(
       valueListenable: UserFonts.appFontName,
-      // 애니메이션 멈추기·순수 검정 다크 모드를 바꾸면 앱 테마와 전환 방식을 즉시 반영
+      // 애니메이션 멈추기를 바꾸면 앱 테마와 전환 방식을 즉시 반영
       builder: (context, _, __) => ValueListenableBuilder<bool>(
         valueListenable: Anim.off,
-        builder: (context, _, __) => ValueListenableBuilder<bool>(
-          valueListenable: StorageService.pureBlackDark,
-          builder: (context, _, __) => _buildApp(context),
-        ),
+        builder: (context, _, __) => _buildApp(context),
       ),
     );
   }
@@ -1853,7 +1845,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
 
       if (action == 'merge_pdf') {
         final paths = pdfPicked.map((e) => File(e.path!)).toList();
-        await _createMergedPdfFromFiles(paths, deleteSourceAfter: false);
+        await _createMergedPdfFromFiles(paths);
         return;
       }
     }
@@ -1968,16 +1960,13 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
         ),
       );
       if (ok != true || !mounted) return;
-      int added = 0;
       for (final f in inLibrary) {
         await StorageService.setBookGroup(f.path, group);
-        added++;
       }
       for (final f in newFiles) {
         final dest = '${appDir.path}/${f.name}';
         if (await ScanFolders.copyTo(f, dest)) {
           await StorageService.setBookGroup(dest, group);
-          added++;
         }
       }
       await _loadLibrary();
@@ -2072,7 +2061,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
 
       final appDir = await getApplicationDocumentsDirectory();
       final cleanTitle = bookTitle.replaceAll(RegExp(r'\.cbz$', caseSensitive: false), '').trim();
-      final safeTitle = (cleanTitle.isEmpty ? 'merged' : cleanTitle).replaceAll(RegExp(r'[\/:*?"<>|]'), '_');
+      final safeTitle = (cleanTitle.isEmpty ? 'merged' : cleanTitle).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
       final outFile = File('${appDir.path}/$safeTitle.cbz');
       final zipBytes = ZipEncoder().encode(archive);
       await outFile.writeAsBytes(zipBytes!);
@@ -2093,14 +2082,13 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     }
   }
 
-  Future<void> _createMergedPdfFromFiles(List<File> sourcePdfs, {bool deleteSourceAfter = false}) async {
+  Future<void> _createMergedPdfFromFiles(List<File> sourcePdfs) async {
     final now = DateTime.now();
     final dateStr = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
     final rand4 = (1000 + math.Random().nextInt(9000)).toString();
     final defaultFileName = '통합PDF_${dateStr}_$rand4';
 
     final titleController = TextEditingController(text: defaultFileName);
-    bool deleteOriginals = deleteSourceAfter;
     bool sortByName = true;
 
     final confirmed = await showPopDialog<bool>(
@@ -2148,18 +2136,6 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                     ],
                   ),
                 ),
-                if (deleteSourceAfter) ...[
-                  const Divider(height: 12),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: deleteOriginals,
-                    title: Text(
-                      _tr('기존 PDF 파일 휴지통으로 이동', 'Move original PDFs to Trash', '将原 PDF 移至回收站', '元のPDFをゴミ箱へ移動'),
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                    onChanged: (v) => setModalState(() => deleteOriginals = v ?? false),
-                  ),
-                ],
               ],
             ),
           ),
@@ -2177,9 +2153,6 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     if (confirmed != true || !mounted) return;
 
     final rawTitle = titleController.text.trim().isEmpty ? defaultFileName : titleController.text.trim();
-    final cleanTitle = rawTitle.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
-    final safeTitle = cleanTitle.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-
     final orderedPdfs = List<File>.from(sourcePdfs);
     if (sortByName) {
       orderedPdfs.sort((a, b) => LibraryNav.naturalCompare(
@@ -2187,89 +2160,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             b.path.split(Platform.pathSeparator).last,
           ));
     }
-
-    int currentStep = 0;
-    final int totalSteps = orderedPdfs.length;
-    String progressStatus = _tr('PDF 준비 중...', 'Preparing PDFs...', '正在准备 PDF...', 'PDFを準備中...');
-    StateSetter? progressSetState;
-
-    _pdfChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onPdfMergeProgress') {
-        final args = call.arguments as Map?;
-        if (args != null) {
-          final int cur = (args['current'] as num?)?.toInt() ?? 1;
-          final String fName = (args['fileName'] ?? '').toString();
-          progressSetState?.call(() {
-            currentStep = cur;
-            progressStatus = fName;
-          });
-        }
-      }
-      return null;
-    });
-
-    showPopDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          progressSetState = setDialogState;
-          final double ratio = totalSteps > 0 ? (currentStep / totalSteps).clamp(0.0, 1.0).toDouble() : 0.0;
-          return AlertDialog(
-            title: Text(_tr('PDF 합치는 중', 'Merging PDFs', '正在合并 PDF', 'PDF結合中')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LinearProgressIndicator(value: currentStep > 0 ? ratio : null),
-                const SizedBox(height: 12),
-                Text(
-                  '${(ratio * 100).toStringAsFixed(0)}% ($currentStep / ${orderedPdfs.length})',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                const SizedBox(height: 6),
-                Text(progressStatus, style: const TextStyle(fontSize: 12)),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-
-    try {
-      final appDir = await getApplicationDocumentsDirectory();
-      final outPath = '${appDir.path}/$safeTitle.pdf';
-
-      await _pdfChannel.invokeMethod('mergePdfs', {
-        'inputPaths': orderedPdfs.map((f) => f.path).toList(),
-        'outputPath': outPath,
-      });
-
-      final outFile = File(outPath);
-      final targetGroup = _selectedGroup == '전체' ? '미분류' : _selectedGroup;
-      await StorageService.setBookGroup(outFile.path, targetGroup);
-
-      if (deleteOriginals) {
-        for (final pdf in orderedPdfs) {
-          if (pdf.path != outFile.path && await pdf.exists()) {
-            await _moveFileToTrash(pdf, reloadAfter: false);
-          }
-        }
-      }
-
-      if (mounted) Navigator.pop(context);
-      await _loadLibrary();
-
-      if (mounted) {
-        _showCreatedSnack(_tr('저장', 'Saved', '已保存', '保存'), outFile);
-      }
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context);
-        _showNotice(_tr('실패', 'Failed', '失败', '失敗'));
-      }
-    } finally {
-      _pdfChannel.setMethodCallHandler(null);
-    }
+    await _runMergePdfsDirect(orderedPdfs, rawTitle);
   }
 
   Future<void> _showMergeExistingPdfsDialog() async {
@@ -2303,7 +2194,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
 
   Future<void> _runMergePdfsDirect(List<File> orderedPdfs, String rawTitle) async {
     final cleanTitle = rawTitle.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').trim();
-    final safeTitle = (cleanTitle.isEmpty ? 'merged' : cleanTitle).replaceAll(RegExp(r'[\/:*?"<>|]'), '_');
+    final safeTitle = (cleanTitle.isEmpty ? 'merged' : cleanTitle).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 
     int currentStep = 0;
     final int totalSteps = orderedPdfs.length;
@@ -2460,22 +2351,10 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
   /// 지금 화면에 보이는 파일 목록 (파일 화면의 이전·다음 파일 순서로 씀)
   List<File> _visibleBooksNow = const [];
 
-  /// 메인 화면 하단 안내 막대 (하단 내비게이션 막대 뒤에서 위로 올라왔다가 아래로 사라짐)
-  void _showNotice(
-    String message, {
-    Duration duration = const Duration(milliseconds: 2200),
-    String? actionLabel,
-    VoidCallback? onAction,
-  }) {
+  /// 위쪽 안내 알림
+  void _showNotice(String message) {
     if (!mounted) return;
-    showAppToast(
-      context,
-      message,
-      fromTop: true,
-      duration: duration,
-      actionLabel: actionLabel,
-      onAction: onAction,
-    );
+    showAppToast(context, message);
   }
 
   /// 파일을 만들었다·넣었다는 상단 알림 (열기 버튼 없음)
@@ -2634,7 +2513,6 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     await StorageService.setBookGroup(createdPdf.path, targetGroup);
     await _loadLibrary();
     if (!mounted) return;
-    final fileName = createdPdf.path.split(Platform.pathSeparator).last;
     _showCreatedSnack(_tr('저장', 'Saved', '已保存', '保存'), createdPdf);
   }
 
@@ -5274,24 +5152,6 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 드래그 선택 중 손가락이 목록 위/아래 가장자리에 머무는 동안 계속 부드럽게 자동 스크롤할 속도(16ms당 px)
-double _edgeAutoScrollStep(double localDy, double viewportHeight, double zone) {
-  if (localDy < zone) {
-    final double t = ((zone - localDy) / zone).clamp(0.0, 1.6).toDouble();
-    return -(2.0 + 18.0 * t);
-  }
-  if (localDy > viewportHeight - zone) {
-    final double t = ((localDy - (viewportHeight - zone)) / zone).clamp(0.0, 1.6).toDouble();
-    return 2.0 + 18.0 * t;
-  }
-  return 0.0;
-}
-
-/// 합치기용 파일 선택 창 (PDF)
-/// - 그냥 드래그: 목록 스크롤
-/// - 파일을 꾹 누른 채 드래그: 지나가는 파일 연속 선택(가장자리에서 자동 스크롤)
-/// 반환값: 선택한 경로 목록(List<String>) 또는 'browse'(기기에서 선택)
 /// 즐겨찾기로 자리가 바뀌는 파일: 사라졌다가([shrinking]) 새 자리에서 나타남([growAt] 직후).
 /// 표지형은 가운데로 작아졌다 커지고, 목록형([slide])은 오른쪽으로 밀려 나갔다가 오른쪽에서 밀려 들어옴
 class _FavoritePop extends StatefulWidget {

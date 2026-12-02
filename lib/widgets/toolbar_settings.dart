@@ -445,7 +445,6 @@ class _ToolbarSettingsState extends State<_ToolbarSettings> {
   Offset _grab = Offset.zero; // 잡은 줄 안에서 누른 자리 (앱 화면 크기를 바꿨을 때도 끄는 줄이 손가락 밑에 있게)
 
   /// 상단바에서 숨기지 않은 아이콘 수 (이 파일에서 안 쓰는 아이콘도 셈)
-  int _visibleTop(ToolbarLayout l) => l.top.where((id) => !l.hidden.contains(id)).length;
 
   void _apply(ToolbarLayout l) {
     setState(() {

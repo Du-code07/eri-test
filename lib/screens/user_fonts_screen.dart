@@ -170,7 +170,7 @@ class _UserFontsScreenState extends State<UserFontsScreen> {
 
   void _snack(String text) {
     if (!mounted) return;
-    showAppToast(context, text, fromTop: true);
+    showAppToast(context, text);
   }
 
   String get _title => switch (widget.category) {

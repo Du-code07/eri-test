@@ -64,7 +64,7 @@ class _LicensesScreenState extends State<LicensesScreen> {
       ok = await _channel.invokeMethod<bool>('openUrl', {'url': link}) ?? false;
     } catch (_) {}
     if (!ok && mounted) {
-      showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'), fromTop: true);
+      showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'));
     }
   }
 

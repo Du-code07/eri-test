@@ -34,7 +34,7 @@ class _TapZoneScreenState extends State<TapZoneScreen> {
     final String next = _cycle[(_cycle.indexOf(cur) + 1) % _cycle.length];
     // 메뉴 칸이 하나도 없으면 도구 모음을 열 수 없으므로 마지막 메뉴 칸은 바꾸지 않음
     if (cur == 'M' && 'M'.allMatches(_zones).length == 1) {
-      showAppToast(context, _t('메뉴 1개 이상 필요', 'At least 1 Menu cell', '至少需要1个菜单格', 'メニュー1つ以上必要'), fromTop: true);
+      showAppToast(context, _t('메뉴 1개 이상 필요', 'At least 1 Menu cell', '至少需要1个菜单格', 'メニュー1つ以上必要'));
       return;
     }
     _save(_zones.replaceRange(i, i + 1, next));

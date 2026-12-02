@@ -66,7 +66,7 @@ class _ContactScreenState extends State<ContactScreen> {
     } catch (_) {}
     if (!mounted) return;
     if (opened) {
-      showAppToast(context, _t('메일 앱에서 전송', 'Send in mail app', '在邮件应用中发送', 'メールアプリで送信'), fromTop: true);
+      showAppToast(context, _t('메일 앱에서 전송', 'Send in mail app', '在邮件应用中发送', 'メールアプリで送信'));
     } else {
       await Clipboard.setData(ClipboardData(text: '${ContactScreen.supportEmail}\n\n${_subject.text.trim()}\n\n$b'));
       if (!mounted) return;

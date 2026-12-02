@@ -190,42 +190,6 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
 
   List<File> _imagePages = [];
 
-  /// PDF 쪽 자체의 배경색 (쪽 가장자리가 한 가지 색이면). 앱 테마 색보다 먼저 씀
-  Color? _fileBackdrop;
-  Color _backdrop(BuildContext context) => _fileBackdrop ?? viewerBackdrop(context);
-
-  /// 첫 쪽 가장자리 색을 살펴 문서 배경색을 찾음 (흰 바탕이면 앱 테마 색 그대로)
-  Future<void> _detectPageBackdrop() async {
-    if (!_isPdfFile || _imagePages.isEmpty) return;
-    try {
-      final codec = await ui.instantiateImageCodec(await _imagePages.first.readAsBytes(), targetWidth: 24);
-      final img = (await codec.getNextFrame()).image;
-      final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final int w = img.width, h = img.height;
-      img.dispose();
-      if (data == null || w < 4 || h < 4) return;
-      final px = <List<int>>[];
-      for (int x = 0; x < w; x++) {
-        for (final y in [0, 1, h - 2, h - 1]) {
-          final o = (y * w + x) * 4;
-          px.add([data.getUint8(o), data.getUint8(o + 1), data.getUint8(o + 2)]);
-        }
-      }
-      for (int y = 2; y < h - 2; y++) {
-        for (final x in [0, 1, w - 2, w - 1]) {
-          final o = (y * w + x) * 4;
-          px.add([data.getUint8(o), data.getUint8(o + 1), data.getUint8(o + 2)]);
-        }
-      }
-      final avg = List.generate(3, (c) => px.map((p) => p[c]).reduce((a, b) => a + b) / px.length);
-      final double spread = px.map((p) => [0, 1, 2].map((c) => (p[c] - avg[c]).abs()).reduce(math.max)).reduce(math.max);
-      final bool white = avg.every((v) => v > 240);
-      // 가장자리가 고르게 한 가지 색이고 흰색이 아닐 때만 문서 배경색으로 봄
-      if (spread < 40 && !white && mounted) {
-        setState(() => _fileBackdrop = Color.fromARGB(255, avg[0].round(), avg[1].round(), avg[2].round()));
-      }
-    } catch (_) {}
-  }
   final Map<int, Size> _pageImageSizes = {};
   bool _isPreparingPages = true;
   int _currentPage = 0;
@@ -594,7 +558,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     final nextName = targetFile.path.split(Platform.pathSeparator).last;
     final nextExt = nextName.split('.').last.toLowerCase();
 
-    showAppToast(context, nextName, fromTop: true, duration: const Duration(milliseconds: 1100));
+    showAppToast(context, nextName);
 
     final bool fromLeft = step < 0;
     if (const ['epub', 'txt', 'docx', 'doc', 'hwpx', 'hwp', 'pptx', 'ppt', 'xlsx', 'xlsm', 'xls'].contains(nextExt)) {
@@ -703,7 +667,6 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
       }
 
       _totalPages = _imagePages.isNotEmpty ? _imagePages.length : 1;
-      unawaited(_detectPageBackdrop());
 
       final savedPos = await StorageService.getLastPosition(_bookKey);
       if (savedPos != null) {
@@ -1382,7 +1345,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     for (final p in pages) {
       await StorageService.savePageMemoStrokes(_bookKey, p, _memoStrokesByPage[p] ?? const <MemoStroke>[]);
     }
-    if (mounted) showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'), fromTop: true);
+    if (mounted) showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'));
   }
 
   List<Widget> _memoPinnedItems() => [
@@ -2826,7 +2789,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
         onTap: () async {
           // 스크롤 모드는 원본 순서 그대로라 읽기 방향을 바꾸지 않음
           if (_pageModeScroll) {
-            showAppToast(context, _tr('스크롤 모드 미지원', 'Not available in scroll mode', '滚动模式不支持', 'スクロールモード非対応'), fromTop: true);
+            showAppToast(context, _tr('스크롤 모드 미지원', 'Not available in scroll mode', '滚动模式不支持', 'スクロールモード非対応'));
             return;
           }
           final nextRtl = !_isMangaRtlMode;
@@ -2838,8 +2801,6 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
               nextRtl
                   ? _tr('읽기 방향 (우 → 좌)', 'Reading (R → L)', '阅读方向 (右 → 左)', '読書方向 (右 → 左)')
                   : _tr('읽기 방향 (좌 → 우)', 'Reading (L → R)', '阅读方向 (左 → 右)', '読書方向 (左 → 右)'),
-              fromTop: true,
-              duration: const Duration(milliseconds: 1100),
             );
           }
         },

@@ -43,7 +43,6 @@ import '../widgets/direction_arrow_icon.dart';
 import '../widgets/find_in_file_bar.dart';
 import 'pdf_and_image_viewer.dart';
 import '../widgets/pop_dialog.dart';
-import '../widgets/group_jump_menu.dart';
 import '../widgets/page_curl.dart';
 import '../widgets/bookmark_ribbon.dart';
 
@@ -309,7 +308,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     if (_epubLoadFailureShown) return;
     _epubLoadFailureShown = true;
-    showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'), fromTop: true);
+    showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'));
   }
 
   bool _showControls = false;
@@ -588,7 +587,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     if (!_isOfflineDocument) {
       try {
-        _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_curlOn);
+        _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_slideAnimOn);
       } catch (_) {}
     }
   }
@@ -688,7 +687,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final nextName = nextFile.path.split(Platform.pathSeparator).last;
     final nextExt = nextName.split('.').last.toLowerCase();
 
-    showAppToast(context, nextName, fromTop: true, duration: const Duration(milliseconds: 1100));
+    showAppToast(context, nextName);
 
     final bool fromLeft = step < 0;
     if (const ['epub', 'txt', 'docx', 'doc', 'hwpx', 'hwp', 'pptx', 'ppt', 'xlsx', 'xlsm', 'xls'].contains(nextExt)) {
@@ -1807,7 +1806,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     } else {
       await _saveMemo(_currentPageLocationKey, _memoStrokes);
     }
-    if (mounted) showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'), fromTop: true);
+    if (mounted) showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'));
   }
 
   List<Widget> _memoPinnedItems() => [
@@ -2772,9 +2771,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _scheduleIdleShot() {
     _dropIdleShot();
     // 책처럼 넘기기용 (스냅샷 끄기 설정, 편집 모드 중이거나 방금 종료한 직후에는 찍지 않음)
-    if (StorageService.pageSnapshotOff.value || !_curlOn || _isTxt || _isHwpEditMode || _inHwpEditCooldown) return;
+    if (StorageService.pageSnapshotOff.value || !_slideAnimOn || _isTxt || _isHwpEditMode || _inHwpEditCooldown) return;
     _idleShotTimer = Timer(const Duration(milliseconds: 380), () async {
-      if (!mounted || !_curlOn || _book.busy || _isHwpEditMode || _inHwpEditCooldown) return;
+      if (!mounted || !_slideAnimOn || _book.busy || _isHwpEditMode || _inHwpEditCooldown) return;
       if (_epubZoomScale > 1.03 || !_docViewNone) return; // 확대해 둔 동안은 찍지 않음
       if (_isOfflineDocument && _lastReadyPage != _docPage) return; // 다 그려지면 다시 불림
       final key = _curlShotKey();
@@ -3285,9 +3284,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
   }
 
-  /// 손가락이 닿으면 미리 지금 화면을 찍어 둠 (종이처럼 넘기기가 켜져 있을 때만)
+  /// 손가락이 옆으로 움직이기 시작하면 미리 지금 화면을 찍어 둠 (책처럼 넘기기·두 쪽 옆으로 밀기일 때만)
   void _curlPrecapture() {
-    if (!_curlOn || _book.busy) return;
+    if (!_slideAnimOn || _book.busy) return;
     final old = _curlPre;
     final shot = _idleShot;
     // 미리 찍어 둔 지금 쪽이 있으면 바로 씀 (찍는 동안 기다리지 않음)
@@ -3532,12 +3531,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   Widget _curlStage(Widget content) {
     _queueMemoSync();
+    // 옆으로 밀어 넘기기: 넘긴 실제 화면을 옆에서 밀어 넣음.
+    // 감싸는 모양이 늘 같아야 함 (넘길 때만 감싸면 문서 화면이 새로 만들어져 문서를 처음부터 다시 열고 쪽이 넘어가지 않음)
     final Widget liveContent = AnimatedBuilder(
       animation: _book,
-      builder: (_, child) {
-        if (!_book.active || !_book.flatSlide) return child!;
-        return Transform.translate(offset: Offset(_book.flatSlideIncomingDx, 0), child: child);
-      },
+      builder: (_, child) => Transform.translate(offset: Offset(_book.flatSlideIncomingDx, 0), child: child),
       child: content,
     );
     return Stack(
@@ -3755,7 +3753,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _turnBySwipeDirection(d.dx);
       return;
     }
-    if (_curlOn) {
+    if (_slideAnimOn) {
       // 종이처럼 넘기기: EPUB도 책 화면 스스로 넘기지 않고 여기서 말아 넘김
       _turnBySwipeDirection(d.dx);
       return;
@@ -3995,7 +3993,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   Color _getBgColor() {
-    if (_epubBgTheme == 'dark') return StorageService.pureBlackDark.value ? const Color(0xFF000000) : const Color(0xFF1E1E1E);
+    if (_epubBgTheme == 'dark') return const Color(0xFF1E1E1E);
     if (_epubBgTheme == 'sepia') return const Color(0xFFFBF0D9);
     return const Color(0xFFFFFFFF);
   }
@@ -4009,7 +4007,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   EpubTheme _buildTheme() {
     // 종이색: 화면 뒤에 종이 질감 그림을 깔고 책 바탕은 투명하게
     final String cssBg = _epubBgTheme == 'dark'
-        ? (StorageService.pureBlackDark.value ? '#000000' : '#1E1E1E')
+        ? '#1E1E1E'
         : (_epubBgTheme == 'sepia' ? 'transparent' : '#FFFFFF');
     final String cssFg = _epubBgTheme == 'dark'
         ? '#D4D4D4'
@@ -4636,7 +4634,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         onTap: () async {
           // 스크롤 모드는 원본 순서 그대로라 읽기 방향을 바꾸지 않음
           if (_pageModeScroll) {
-            showAppToast(context, _tr('스크롤 모드 미지원', 'Not available in scroll mode', '滚动模式不支持', 'スクロールモード非対応'), fromTop: true);
+            showAppToast(context, _tr('스크롤 모드 미지원', 'Not available in scroll mode', '滚动模式不支持', 'スクロールモード非対応'));
             return;
           }
           final nextRtl = !_isMangaRtlMode;
@@ -4653,8 +4651,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
               nextRtl
                   ? _tr('읽기 방향 (우 → 좌)', 'Reading (R → L)', '阅读方向 (右 → 左)', '読書方向 (右 → 左)')
                   : _tr('읽기 방향 (좌 → 우)', 'Reading (L → R)', '阅读方向 (左 → 右)', '読書方向 (左 → 右)'),
-              fromTop: true,
-              duration: const Duration(milliseconds: 1100),
             );
           }
         },
@@ -4832,7 +4828,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         _hwpSubPanel = null;
         _lastHwpKbInset = 0;
       });
-      showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'), fromTop: true);
+      showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'));
     } finally {
       if (mounted) setState(() => _hwpSaving = false);
     }
@@ -5509,7 +5505,7 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                       if (mounted && !_epubDisplayed) setState(() => _epubDisplayed = true);
                       _epubDisplayed = true;
                       _epubController.setSwipeReversed(_isMangaRtlMode);
-                      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_curlOn);
+                      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_slideAnimOn);
                       _epubLoadWatchdog?.cancel();
                     },
                     onLoadError: (error) => _handleEpubLoadError(error.message),

@@ -406,6 +406,7 @@ async function preparePages(html, current) {
 function clampPage(value) { return Math.max(0, Math.min(pages.length - 1, Number.isFinite(value) ? Math.trunc(value) : 0)); }
 function reportLocation() { emit('location', { page, pageCount: pages.length, position: `${options.format === 'doc' ? 'doc' : 'docx'}:${page}`, progress: pages.length > 1 ? page / (pages.length - 1) : 1 }); }
 function trimImages() {
+  if (imageCacheBytes <= IMAGE_CACHE_BYTES && imageCache.size <= 80) return;
   const liveUrls = new Set();
   for (const m of vMounted.values()) {
     for (const img of m.frame.querySelectorAll('img[src]')) liveUrls.add(img.src);
@@ -1397,8 +1398,9 @@ async function vLoadImages(frame, serial) {
     return [...img.getClientRects()].some(r => r.width > 0 && r.height > 0 && r.right > clip.left + .1 && r.left < clip.right - .1 && r.bottom > clip.top + .1 && r.top < clip.bottom - .1);
   })());
   for (const img of imgs) activeImagePaths.add(img.dataset.resource);
+  frame._eriImgBusy = serial;
   for (const img of imgs) {
-    if (!frame.isConnected || serial !== vSerial || disposed) return;
+    if (!frame.isConnected || serial !== vSerial || disposed) { frame._eriImgBusy = -1; return; }
     if (img.getAttribute('src') && img.complete && img.naturalWidth > 0) continue;
     try {
       const item = await imageFor(img.dataset.resource);
@@ -1406,6 +1408,8 @@ async function vLoadImages(frame, serial) {
       img.loading = 'eager'; img.src = item.url;
     } catch (error) { if (frame.isConnected) missingImage(img, error); }
   }
+  frame._eriImgBusy = -1;
+  if (serial === vSerial) frame._eriImgDone = serial;
 }
 function vUpdate() {
   if (!vhost || !vTops.length || disposed) return;
@@ -1436,12 +1440,11 @@ function vUpdate() {
     try { vMount(i); made++; } catch (error) { console.warn(error); }
   }
   if (made) applySearchHighlights();
-  // 화면에 보이는 이미 마운트된 쪽에 아직 비어 있거나 해제된 그림이 있으면 즉시 다시 채움
+  // 화면에 보이는 쪽의 그림 채우기가 중간에 끊겼으면 한 번만 다시 채움
+  // (굴릴 때마다 쪽 안 그림을 모두 뒤지지 않음: 보이지 않는 자리의 그림은 원래 비어 있어 매번 다시 불러 버벅였음)
   for (let i = Math.max(0, first); i <= Math.min(pages.length - 1, last); i++) {
     const m = vMounted.get(i);
-    if (!m) continue;
-    const needsImg = [...m.frame.querySelectorAll('img[data-resource]')].some(img => !img.getAttribute('src') || (img.complete && img.naturalWidth === 0));
-    if (needsImg) void vLoadImages(m.frame, vSerial);
+    if (m && m.frame._eriImgDone !== vSerial && m.frame._eriImgBusy !== vSerial) void vLoadImages(m.frame, vSerial);
   }
 }
 // ── 파일 내 단어 검색: 찾은 곳은 노란 형광펜(CSS Highlight), 지금 보는 결과는 조금 진하게 ──

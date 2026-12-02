@@ -32,7 +32,7 @@ class _PrivacyLockScreenState extends State<PrivacyLockScreen> {
   }
 
   void _say(String text) {
-    showAppToast(context, text, fromTop: true, duration: const Duration(milliseconds: 1800));
+    showAppToast(context, text);
   }
 
   Route<bool> _route(Widget page) => PushAsideRoute<bool>(builder: (_) => page);

@@ -237,7 +237,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen>
       }
     } catch (e) {
       if (mounted) {
-        showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'), fromTop: true);
+        showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'));
       }
     } finally {
       if (mounted) {
@@ -251,7 +251,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen>
     if (state == 'granted') return true;
     if (!mounted) return false;
     if (state != 'blocked') {
-      showAppToast(context, _tr('카메라 권한 필요', 'Camera permission required', '需要相机权限', 'カメラ権限が必要'), fromTop: true);
+      showAppToast(context, _tr('카메라 권한 필요', 'Camera permission required', '需要相机权限', 'カメラ権限が必要'));
       return false;
     }
     final go = await showPopDialog<bool>(
@@ -282,7 +282,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen>
     final String again = await _pdfChannel.invokeMethod<String>('ensureCameraPermission', {'ask': false}).catchError((_) => 'denied') ?? 'denied';
     if (again == 'granted') return true;
     if (mounted) {
-      showAppToast(context, _tr('카메라 권한 필요', 'Camera permission required', '需要相机权限', 'カメラ権限が必要'), fromTop: true);
+      showAppToast(context, _tr('카메라 권한 필요', 'Camera permission required', '需要相机权限', 'カメラ権限が必要'));
     }
     return false;
   }
@@ -495,7 +495,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen>
       p.contrast = cur.contrast;
       unawaited(_processPage(p));
     }
-    showAppToast(context, _tr('완료', 'Done', '完成', '完了'), fromTop: true, duration: const Duration(milliseconds: 1300));
+    showAppToast(context, _tr('완료', 'Done', '完成', '完了'));
   }
 
   Future<void> _saveAndCreatePdf() async {
@@ -605,18 +605,11 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen>
     } catch (e) {
       if (mounted) {
         Navigator.pop(context);
-        showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'), fromTop: true);
+        showAppToast(context, _tr('실패', 'Failed', '失败', '失敗'));
       }
     } finally {
       _pdfChannel.setMethodCallHandler(null);
     }
-  }
-
-  String _modeName(String mode) {
-    for (final (k, label) in _filterDefs) {
-      if (k == mode) return label;
-    }
-    return mode;
   }
 
   // ── 4점 연두색 사각형(종이 인식 틀) 인터랙티브 자르기 화면 (흰색 배경 + 검정 글씨) ──

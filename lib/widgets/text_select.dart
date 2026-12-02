@@ -25,7 +25,7 @@ Future<void> copyText(BuildContext context, String text, String Function(String 
   if (text.isEmpty) return;
   await Clipboard.setData(ClipboardData(text: text));
   if (!context.mounted) return;
-  showAppToast(context, tr('복사', 'Copied', '已复制', 'コピー'), fromTop: true, duration: const Duration(milliseconds: 1400));
+  showAppToast(context, tr('복사', 'Copied', '已复制', 'コピー'));
 }
 
 /// 고른 글 위에 뜨는 어두운 막대: 복사 | 모두 선택 | 공유

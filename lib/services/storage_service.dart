@@ -175,7 +175,6 @@ class StorageService {
     final rq = prefs.getString('render_quality_v1');
     renderQuality.value = (rq == 'low' || rq == 'medium' || rq == 'high') ? rq! : 'high';
     pageSnapshotOff.value = prefs.getBool('page_snapshot_off_v1') ?? false;
-    pureBlackDark.value = false;
     cacheMaxDays.value = prefs.getInt('cache_max_days_v1') ?? 30;
     cacheMaxMb.value = prefs.getInt('cache_max_mb_v1') ?? 500;
     final zones = prefs.getString('tap_zones_v122');
@@ -246,15 +245,6 @@ class StorageService {
     pageSnapshotOff.value = off;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('page_snapshot_off_v1', off);
-  }
-
-  /// 순수 검정 다크 모드 (OLED 절전, 기본 끄기 = false)
-  static final ValueNotifier<bool> pureBlackDark = ValueNotifier<bool>(false);
-
-  static Future<void> setPureBlackDark(bool on) async {
-    pureBlackDark.value = on;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('pure_black_dark_v1', on);
   }
 
   /// 임시 캐시 자동 보관 기한(일, 0 = 제한 없음, 기본 30일)

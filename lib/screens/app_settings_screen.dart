@@ -21,7 +21,6 @@ import '../widgets/push_aside_route.dart';
 import '../widgets/app_colors.dart';
 
 import '../services/storage_service.dart';
-import '../widgets/sheet_pull_to_close.dart';
 import 'language_select_screen.dart';
 import '../widgets/app_toast.dart';
 
@@ -1025,7 +1024,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     PaintingBinding.instance.imageCache.clear();
     await _measureCache();
     if (!mounted) return;
-    showAppToast(context, _t('완료', 'Done', '完成', '完了'), fromTop: true);
+    showAppToast(context, _t('완료', 'Done', '完成', '完了'));
   }
 
   Future<void> _clearData() async {
@@ -1051,7 +1050,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     const ch = MethodChannel('ebook_reader/pdf_renderer');
     final done = await ch.invokeMethod<bool>('clearAppData').catchError((_) => false) ?? false;
     if (!done && mounted) {
-      showAppToast(context, _t('실패', 'Failed', '失败', '失敗'), fromTop: true);
+      showAppToast(context, _t('실패', 'Failed', '失败', '失敗'));
     }
   }
 

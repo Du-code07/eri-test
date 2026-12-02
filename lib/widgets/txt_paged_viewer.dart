@@ -266,7 +266,7 @@ class _TxtPagedViewerState extends State<TxtPagedViewer> {
   @override
   Widget build(BuildContext context) {
     final background = widget.theme == 'dark'
-        ? (StorageService.pureBlackDark.value ? Colors.black : const Color(0xff1e1e1e))
+        ? const Color(0xff1e1e1e)
         : widget.theme == 'sepia'
         ? const Color(0xfffbf0d9)
         : Colors.white;
