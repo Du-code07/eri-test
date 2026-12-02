@@ -1373,10 +1373,23 @@ function evictSinglePageCache(pIdx) {
   }
 }
 
+let imeResetTimer = null;
 function resetImeBuffer() {
   if (!editImeEl) return;
-  editImeEl.value = IME_SENTINEL;
-  try { editImeEl.setSelectionRange(1, 1); } catch (_) {}
+  const prev = suppressingImeReset;
+  suppressingImeReset = true;
+  try {
+    editImeEl.value = IME_SENTINEL;
+    editImeEl.setSelectionRange(1, 1);
+  } catch (_) {}
+  suppressingImeReset = prev;
+}
+function scheduleResetImeBuffer() {
+  if (imeResetTimer) clearTimeout(imeResetTimer);
+  imeResetTimer = setTimeout(() => {
+    imeResetTimer = null;
+    if (!imeComposing) resetImeBuffer();
+  }, 0);
 }
 
 function discardSnapSafe(id) {
@@ -1709,6 +1722,7 @@ function ensureEditDom() {
     document.body.appendChild(editImeEl);
 
     editImeEl.addEventListener('compositionstart', () => {
+      if (imeResetTimer) { clearTimeout(imeResetTimer); imeResetTimer = null; }
       if (suppressingImeReset || !editModeOn || !editCursor) return;
       if (editSelection && compareEditPos(editSelection.start, editSelection.end) < 0) {
         deleteEditSelection();
@@ -1719,7 +1733,16 @@ function ensureEditDom() {
     });
     editImeEl.addEventListener('compositionupdate', (e) => {
       if (suppressingImeReset || !editModeOn || !editCursor) return;
-      const str = String(e.data ?? '').replace(/\u200B/g, '');
+      let str = String(e.data ?? '').replace(/\u200B/g, '');
+      // Android 한글 IME가 직전 확정 글자('안')를 새 조합 앞에 다시 실어 보낼 때 중복 삽입 방지
+      if (imeCompLen === 0 && lastCompEndText.length > 0 && Date.now() - lastCompEndAt < 350 && str.startsWith(lastCompEndText)) {
+        if (imeCompBase >= lastCompEndText.length) {
+          imeCompBase -= lastCompEndText.length;
+          imeCompLen = lastCompEndText.length;
+        }
+        lastCompEndAt = 0;
+        lastCompEndText = '';
+      }
       if (editSpanStart === null) editSpanStart = imeCompBase;
       applyDeltaFast(imeCompBase, imeCompLen, str, false);
       if (str.length > 0) applyPendingFormatIfAny(editCursor, imeCompBase, str.length);
@@ -1730,7 +1753,7 @@ function ensureEditDom() {
     });
     editImeEl.addEventListener('compositionend', (e) => {
       if (suppressingImeReset || !imeComposing) { imeComposing = false; imeCompLen = 0; return; }
-      if (!editModeOn || !editCursor) { imeComposing = false; resetImeBuffer(); return; }
+      if (!editModeOn || !editCursor) { imeComposing = false; scheduleResetImeBuffer(); return; }
       const str = String(e.data ?? '').replace(/\u200B/g, '');
       applyDeltaFast(imeCompBase, imeCompLen, str, false);
       if (str.length > 0) {
@@ -1742,7 +1765,7 @@ function ensureEditDom() {
       editCursor.offset = imeCompBase + str.length;
       imeComposing = false;
       imeCompLen = 0;
-      resetImeBuffer();
+      scheduleResetImeBuffer();
       scheduleFastRedraw(editCursor.pageIdx);
       emitEditState(true);
     });
@@ -1751,15 +1774,31 @@ function ensureEditDom() {
       const it = e.inputType || '';
       // Android WebView + 삼성 키보드가 compositionend 직후 중복으로 흘리는 조합 완료 input 차단
       if (it === 'insertCompositionText' || it === 'insertFromComposition') {
-        resetImeBuffer();
+        scheduleResetImeBuffer();
         return;
       }
       const rawVal = editImeEl.value || '';
-      const cleanPre = rawVal.replace(/\u200B/g, '');
-      if (cleanPre.length > 0 && Date.now() - lastCompEndAt < 140 && cleanPre === lastCompEndText) {
-        lastCompEndAt = 0;
-        resetImeBuffer();
-        return;
+      let cleanPre = rawVal.replace(/\u200B/g, '');
+      if (cleanPre.length > 0 && lastCompEndText.length > 0 && Date.now() - lastCompEndAt < 350) {
+        if (cleanPre === lastCompEndText) {
+          lastCompEndAt = 0;
+          scheduleResetImeBuffer();
+          return;
+        }
+        if (cleanPre.startsWith(lastCompEndText)) {
+          cleanPre = cleanPre.slice(lastCompEndText.length);
+          lastCompEndAt = 0;
+          lastCompEndText = '';
+          if (cleanPre.length === 0) {
+            scheduleResetImeBuffer();
+            return;
+          }
+          // 중복 prefix만 제거한 나머지 문자를 버퍼에 반영
+          const prevSup = suppressingImeReset;
+          suppressingImeReset = true;
+          try { editImeEl.value = IME_SENTINEL + cleanPre; } catch (_) {}
+          suppressingImeReset = prevSup;
+        }
       }
       if (it === 'deleteContentBackward' || rawVal.length === 0) {
         handleBackspace();

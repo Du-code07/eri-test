@@ -145,8 +145,9 @@ class StylusOnlyDrawingLayer extends StatelessWidget {
 class _MemoCanvasPainter extends CustomPainter {
   final List<MemoStroke> strokes;
   final List<Offset> currentPoints;
+  final int memoRev;
 
-  _MemoCanvasPainter({required this.strokes, required this.currentPoints});
+  _MemoCanvasPainter({required this.strokes, required this.currentPoints, required this.memoRev});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -155,7 +156,12 @@ class _MemoCanvasPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MemoCanvasPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _MemoCanvasPainter oldDelegate) =>
+      oldDelegate.memoRev != memoRev ||
+      oldDelegate.strokes != strokes ||
+      oldDelegate.strokes.length != strokes.length ||
+      oldDelegate.currentPoints.isNotEmpty ||
+      currentPoints.isNotEmpty;
 }
 
 class UniversalMediaReaderScreen extends StatefulWidget {
@@ -2111,6 +2117,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
             painter: _MemoCanvasPainter(
               strokes: strokes,
               currentPoints: pageIndex == _activeDrawingPageIndex ? _activeStrokePoints : const [],
+              memoRev: MemoTools.changed.value,
             ),
           ),
         ),
@@ -3002,7 +3009,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                             _currentZoomScale > 1.03 ||
                             (_isMemoMode && (_isStylusDown || _allowFingerDrawing)))
                         ? const NeverScrollableScrollPhysics()
-                        : const BouncingScrollPhysics(),
+                        : const ClampingScrollPhysics(),
                   itemCount: viewItemCount,
                   onPageChanged: (viewIdx) {
                     int actualPage = isSpread ? (viewIdx * 2) : viewIdx;

@@ -1832,6 +1832,7 @@ function docxEnsureIme() {
   docxImeEl = el;
 
   el.addEventListener('compositionstart', () => {
+    if (docxImeResetTimer) { clearTimeout(docxImeResetTimer); docxImeResetTimer = null; }
     if (docxSuppressImeReset || !docxEditMode || !docxCursor) return;
     if (docxSelRange && !docxSelRange.collapsed) docxDeleteSelection();
     docxImeComposing = true;
@@ -1848,6 +1849,17 @@ function docxEnsureIme() {
       docxImeCompNode = docxCursor.node;
       docxImeCompBase = docxCursor.offset;
       docxImeCompLen = 0;
+    }
+    // Android 한글 IME가 직전 확정 글자('안')를 새 조합 앞에 다시 실어 보낼 때 중복 삽입 방지
+    if (docxImeCompLen === 0 && docxLastCompEndText.length > 0 && Date.now() - docxLastCompEndAt < 350 && str.startsWith(docxLastCompEndText)) {
+      const curNodeVal = docxImeCompNode.nodeValue || '';
+      if (docxImeCompBase >= docxLastCompEndText.length &&
+          curNodeVal.slice(docxImeCompBase - docxLastCompEndText.length, docxImeCompBase) === docxLastCompEndText) {
+        docxImeCompBase -= docxLastCompEndText.length;
+        docxImeCompLen = docxLastCompEndText.length;
+      }
+      docxLastCompEndAt = 0;
+      docxLastCompEndText = '';
     }
     const curVal = docxImeCompNode.nodeValue || '';
     const before = curVal.slice(0, docxImeCompBase);
@@ -1871,7 +1883,7 @@ function docxEnsureIme() {
       docxImeComposing = false;
       docxImeCompLen = 0;
       docxImeCompNode = null;
-      docxResetImeBuffer();
+      docxScheduleResetImeBuffer();
       return;
     }
     const str = String(e.data ?? '').replace(/\u200B/g, '');
@@ -1881,6 +1893,7 @@ function docxEnsureIme() {
       const after = curVal.slice(docxImeCompBase + docxImeCompLen);
       docxImeCompNode.nodeValue = before + str + after;
       docxCursor = { node: docxImeCompNode, offset: docxImeCompBase + str.length };
+      docxEditDirty = true;
       docxPushUndo();
     }
     docxLastCompEndAt = Date.now();
@@ -1888,7 +1901,7 @@ function docxEnsureIme() {
     docxImeComposing = false;
     docxImeCompLen = 0;
     docxImeCompNode = null;
-    docxResetImeBuffer();
+    docxScheduleResetImeBuffer();
     docxRenderCaret();
     docxEmitEditState(true);
   });
@@ -1898,15 +1911,30 @@ function docxEnsureIme() {
     const it = e.inputType || '';
     // Android WebView + 삼성 키보드가 compositionend 직후 중복으로 흘리는 조합 완료 input 차단
     if (it === 'insertCompositionText' || it === 'insertFromComposition') {
-      docxResetImeBuffer();
+      docxScheduleResetImeBuffer();
       return;
     }
     const rawVal = el.value || '';
-    const cleanPre = rawVal.replace(/\u200B/g, '');
-    if (cleanPre.length > 0 && Date.now() - docxLastCompEndAt < 140 && cleanPre === docxLastCompEndText) {
-      docxLastCompEndAt = 0;
-      docxResetImeBuffer();
-      return;
+    let cleanPre = rawVal.replace(/\u200B/g, '');
+    if (cleanPre.length > 0 && docxLastCompEndText.length > 0 && Date.now() - docxLastCompEndAt < 350) {
+      if (cleanPre === docxLastCompEndText) {
+        docxLastCompEndAt = 0;
+        docxScheduleResetImeBuffer();
+        return;
+      }
+      if (cleanPre.startsWith(docxLastCompEndText)) {
+        cleanPre = cleanPre.slice(docxLastCompEndText.length);
+        docxLastCompEndAt = 0;
+        docxLastCompEndText = '';
+        if (cleanPre.length === 0) {
+          docxScheduleResetImeBuffer();
+          return;
+        }
+        const prevSup = docxSuppressImeReset;
+        docxSuppressImeReset = true;
+        try { el.value = '\u200B' + cleanPre; } catch (_) {}
+        docxSuppressImeReset = prevSup;
+      }
     }
     if (it === 'deleteContentBackward' || rawVal.length === 0) {
       docxHandleBackspace();
@@ -1969,6 +1997,7 @@ function docxPreventBlurMouseDown(e) {
   }
 }
 
+let docxImeResetTimer = null;
 function docxResetImeBuffer() {
   if (!docxImeEl) return;
   const prev = docxSuppressImeReset;
@@ -1978,6 +2007,13 @@ function docxResetImeBuffer() {
     docxImeEl.setSelectionRange(1, 1);
   } catch (_) {}
   docxSuppressImeReset = prev;
+}
+function docxScheduleResetImeBuffer() {
+  if (docxImeResetTimer) clearTimeout(docxImeResetTimer);
+  docxImeResetTimer = setTimeout(() => {
+    docxImeResetTimer = null;
+    if (!docxImeComposing) docxResetImeBuffer();
+  }, 0);
 }
 
 function docxFocusIme() {

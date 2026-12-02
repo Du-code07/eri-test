@@ -353,7 +353,7 @@ class StorageService {
   }
 
   /// 업데이트 내역 창: 마지막으로 확인한 앱 버전
-  static const String currentAppVersion = '1.0.6';
+  static const String currentAppVersion = '1.0.7';
   static String? lastSeenAppVersion;
 
   static Future<void> markAppVersionSeen([String version = currentAppVersion]) async {

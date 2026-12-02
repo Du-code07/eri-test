@@ -293,8 +293,9 @@ class MainActivity : FlutterActivity() {
         try {
             val lp = window.attributes
             if (mode == "auto") {
-                if (lp.preferredDisplayModeId != 0) {
+                if (lp.preferredDisplayModeId != 0 || lp.preferredRefreshRate != 0f) {
                     lp.preferredDisplayModeId = 0
+                    lp.preferredRefreshRate = 0f
                     window.attributes = lp
                 }
                 return
@@ -310,8 +311,9 @@ class MainActivity : FlutterActivity() {
                 "90" -> sameRes.minByOrNull { kotlin.math.abs(it.refreshRate - 90f) }
                 else -> sameRes.maxByOrNull { it.refreshRate }
             } ?: return
-            if (lp.preferredDisplayModeId != target.modeId) {
+            if (lp.preferredDisplayModeId != target.modeId || lp.preferredRefreshRate != target.refreshRate) {
                 lp.preferredDisplayModeId = target.modeId
+                lp.preferredRefreshRate = target.refreshRate
                 window.attributes = lp
             }
         } catch (_: Throwable) {}
@@ -1325,6 +1327,8 @@ class MainActivity : FlutterActivity() {
                     libraryBars = on
                     viewerStatusBar = false
                     hideSystemStatusBar(alsoHideNavBar = !on)
+                    preferHighRefreshRate()
+                    window.decorView.postDelayed({ preferHighRefreshRate() }, 180L)
                     result.success(true)
                 }
             } else {

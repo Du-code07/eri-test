@@ -40,7 +40,7 @@ TapZone tapZoneAt(Offset local, Size size) {
 
 /// 가운데에 뜨는 둥근 창 (페이지 표시·화면 회전 등 짧은 고르기)
 /// 파일 안 설정 창이 열리고 닫히는 시간 (모든 설정 창이 같음: 갑자기 나타나지 않게 서서히)
-Duration get _dialogDur => Anim.ms(280);
+Duration get _dialogDur => Anim.ms(210);
 
 /// 바꾼 것이 있을 때만: 닫히는 움직임이 끝난 뒤에 적용 (화면 회전·쪽 다시 배치가 닫히는 움직임과 겹쳐 끊기지 않게)
 Future<void> _afterDialogClosed() async {
@@ -211,7 +211,7 @@ Widget viewerPanel(
   double? width,
   double? maxWidth,
   double? maxHeight,
-  double elevation = 8,
+  double elevation = 0,
 }) {
   final Size screen = MediaQuery.sizeOf(context);
   if (ViewerSheetScope.of(context)) {

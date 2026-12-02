@@ -2071,7 +2071,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   void _onToolbarLayout() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // 스티커 떼기·모든 메모 숨기기 등 메모 도구 설정이 바뀌면 한글·워드 스크롤 모드 WebView에도 즉시 반영
+    if (_docVertical && _scrollMemos.isNotEmpty) {
+      unawaited(_hwpController.setScrollMemos({for (final e in _scrollMemos.entries) e.key: _jsStrokes(e.value)}));
+    }
   }
 
   /// 도구 모음 설정 (화면 가운데 창): 상단바·도구 모음 아이콘 배치, 진행바 숨기기, EPUB 글자 크기
