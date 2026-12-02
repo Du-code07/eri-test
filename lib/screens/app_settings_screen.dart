@@ -1545,52 +1545,6 @@ class _CareShieldPainter extends CustomPainter {
   bool shouldRepaint(covariant _CareShieldPainter old) => old.color != color;
 }
 
-class BatteryLeafIcon extends StatelessWidget {
-  const BatteryLeafIcon({super.key, required this.size, required this.color});
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = size / 24.0;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CustomPaint(size: Size(size, size), painter: _BatteryOutlinePainter(color)),
-          Padding(
-            padding: EdgeInsets.only(top: 2.2 * s),
-            child: Icon(Icons.eco_outlined, size: 10.5 * s, color: color),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BatteryOutlinePainter extends CustomPainter {
-  _BatteryOutlinePainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 24.0;
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.75 * s
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(9.5 * s, 1.8 * s, 5.0 * s, 2.2 * s), Radius.circular(0.8 * s)), p);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(5.2 * s, 4.0 * s, 13.6 * s, 18.0 * s), Radius.circular(2.0 * s)), p);
-  }
-
-  @override
-  bool shouldRepaint(_BatteryOutlinePainter old) => old.color != color;
-}
-
 /// 페이지 수 숨기기 아이콘: 그룹 이름 숨기기(Icons.label_off_outlined)와 동일하게
 /// 대각선 아래쪽은 선이 닿고, 대각선 위쪽에만 간격을 비워 선이 닿지 않게 표현
 class _SlashedPagesIcon extends StatelessWidget {

@@ -211,13 +211,14 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
           },
           child: ReorderableDelayedDragStartListener(
             index: index,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                color: dark ? cs.surfaceContainerHigh : cs.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
-              ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: dark ? cs.surfaceContainerHigh : cs.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
+                ),
               padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
               child: Row(
                 children: [
@@ -311,6 +312,7 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -480,9 +482,6 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
     final String listLabel = _isPdf
         ? _tr('묶을 PDF 목록', 'PDFs to Merge', '要合并的 PDF 列表', '結合するPDF一覧')
         : _tr('묶을 이미지 목록', 'Images to Merge', '要合并的图片列表', '結合する画像一覧');
-    final String actionHint = _isPdf
-        ? _tr('하나의 PDF로 저장', 'Save as a single PDF', '保存为一个 PDF', '1つのPDFとして保存')
-        : _tr('CBZ 파일로 압축 저장', 'Compress and save as CBZ', '压缩保存为 CBZ 文件', 'CBZファイルに圧縮保存');
     final String ctaLabel = _isPdf
         ? _tr('PDF로 합치기', 'Merge into PDF', '合并为 PDF', 'PDFに結合')
         : _tr('CBZ로 합치기', 'Merge into CBZ', '合并为 CBZ', 'CBZに結合');
@@ -575,10 +574,8 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
                             scale: uiScale,
                             grab: _grab,
                             dropT: animation.status == AnimationStatus.reverse ? animation.value : null,
-                            child: Material(
-                              color: cs.surfaceContainerHighest,
-                              elevation: 4 * animation.value,
-                              borderRadius: BorderRadius.circular(14),
+                            child: Transform.scale(
+                              scale: 1.0 + 0.015 * animation.value,
                               child: c!,
                             ),
                           ),
@@ -599,30 +596,6 @@ class _MergeFilesScreenState extends State<MergeFilesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: sig.withValues(alpha: dark ? 0.28 : 0.16),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.arrow_downward_rounded,
-                          size: 14,
-                          color: dark ? Colors.white : Color.lerp(sig, Colors.black, 0.35),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        actionHint,
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
                   _previewCard(),
                   const SizedBox(height: 14),
                   // 비활성화 시 음영/번짐 없이 파일 탐색 타일처럼 선명하게 흐림(Opacity 0.45) 처리

@@ -1206,14 +1206,18 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             'Improved high refresh rate (120Hz) retention, dialog motion and scrolling smoothness in the file viewer',
             '优化文件阅读界面的高刷新率（120Hz）保持以及弹窗动画与滚动流畅度',
             'ファイル閲覧画面の高リフレッシュレート（120Hz）維持とダイアログ動作・スクロールの滑らかさを改善'),
-        _tr('문서 편집 시 한글 첫 글자가 두 번 입력되던 현상을 수정',
-            'Fixed an issue where the first Korean syllable was duplicated while editing documents',
-            '修复编辑文档时韩文首字重复输入的问题',
-            '文書編集時にハングルの最初の文字が二重入力される不具合を修正'),
-        _tr('메모 도구에서 스티커 떼기를 누르면 화면에 즉시 반영되도록 수정하고, 표지형 즐겨찾기 띠 터치 범위를 조정',
-            'Fixed Peel Stickers to apply immediately on toggle and tightened the favorite ribbon hit area in Cover view',
-            '修复点击揭下贴纸后立即生效，并微调封面视图中收藏带的触控范围',
-            'ステッカーをはがすが即座に反映されるよう修正し、表紙表示のお気に入りリボンの反応範囲を微調整'),
+        _tr('문서 편집 시 한글 첫 글자가 두 번 입력되던 현상과 스티커 떼기 즉시 반영 오류를 수정',
+            'Fixed duplicate first Korean syllable during editing and immediate Peel Stickers refresh',
+            '修复编辑时韩文首字重复输入及揭下贴纸即时刷新问题',
+            '編集時のハングル首字二重入力とステッカーをはがすの即時反映を修正'),
+        _tr('와이드·컴팩트 그룹 목록과 그룹 메뉴를 통일하고, 배경 색상 선택 창을 카드형으로 개편',
+            'Unified Compact/Wide group lists and menus, and redesigned the Background Color picker into a card dialog',
+            '统一紧凑与宽屏分组列表及分组菜单，并将背景色选择窗改版为卡片样式',
+            'コンパクト・ワイドのグループ一覧とメニューを統一し、背景色選択をカード型に刷新'),
+        _tr('도구 기본 배치(상단바 배경 색상·읽기 방향 위치)와 합치기 드래그·다국어 번역을 정비',
+            'Updated default tool layout, refined merge drag behavior and completed missing multilingual translations',
+            '优化默认工具布局、合并拖动体验并补全多语言翻译',
+            'ツールの標準配置・結合時のドラッグ操作・多言語翻訳を整備'),
       ];
       await showCenterDialog<void>(
         context: context,
@@ -1985,155 +1989,6 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
       }
     } finally {
       if (mounted) setState(() => _groupScanBusy = false);
-    }
-  }
-
-  Future<void> _createMangaBookFromImages(List<File> sourceImages) async {
-    final now = DateTime.now();
-    final dateStr = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
-    final rand4 = (1000 + math.Random().nextInt(9000)).toString();
-    final defaultFileName = '파일_${dateStr}_$rand4';
-
-    final titleController = TextEditingController(text: defaultFileName);
-    bool sortByName = true;
-
-    final confirmed = await showPopDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          title: Text(_tr('이미지 합치기', 'Merge Images', '合并图片', '画像結合')),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: titleController,
-                  decoration: InputDecoration(
-                    labelText: _tr('파일 제목', 'File Title', '文件标题', 'ファイル名'),
-                    suffixText: '.cbz',
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  _tr('합치는 순서 선택', 'Merge Order', '合并顺序', '結合順序の選択'),
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                // 합치는 순서: 둘 중 하나 고르기
-                RadioGroup<bool>(
-                  groupValue: sortByName,
-                  onChanged: (v) => setModalState(() => sortByName = v ?? true),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      RadioListTile<bool>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(_tr('파일 이름 순서대로 합치기', 'Sort by Filename', '按文件名顺序合并', 'ファイル名順に結合'), style: const TextStyle(fontSize: 13)),
-                        value: true,
-                      ),
-                      RadioListTile<bool>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(_tr('파일을 선택한 순서대로 합치기', 'Keep Selected Order', '按选择顺序合并', '選択した順番通りに結合'), style: const TextStyle(fontSize: 13)),
-                        value: false,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(_tr('취소', 'Cancel', '取消', 'キャンセル'))),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(_tr('확인', 'OK', '确定', 'OK')),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    final bookTitle = titleController.text.trim().isEmpty ? defaultFileName : titleController.text.trim();
-    final orderedImages = List<File>.from(sourceImages);
-    if (sortByName) {
-      orderedImages.sort((a, b) => LibraryNav.naturalCompare(
-            a.path.split(Platform.pathSeparator).last,
-            b.path.split(Platform.pathSeparator).last,
-          ));
-    }
-
-    int currentStep = 0;
-    final int totalSteps = orderedImages.length + 1;
-    String progressStatus = _tr('이미지 준비 중...', 'Preparing images...', '正在准备图片...', '画像を準備中...');
-    StateSetter? progressSetState;
-
-    showPopDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          progressSetState = setDialogState;
-          final double ratio = totalSteps > 0 ? (currentStep / totalSteps).clamp(0.0, 1.0).toDouble() : 0.0;
-          return AlertDialog(
-            title: Text(_tr('이미지 합치는 중', 'Merging Images', '正在合并图片', '画像結合中')),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LinearProgressIndicator(value: ratio),
-                const SizedBox(height: 12),
-                Text(
-                  '${(ratio * 100).toStringAsFixed(0)}% ($currentStep / ${orderedImages.length})',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                const SizedBox(height: 6),
-                Text(progressStatus, style: const TextStyle(fontSize: 12)),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-
-    await Future.delayed(const Duration(milliseconds: 50));
-
-    final archive = Archive();
-    for (int i = 0; i < orderedImages.length; i++) {
-      final img = orderedImages[i];
-      final fileName = img.path.split(Platform.pathSeparator).last;
-      final ext = img.path.split('.').last.toLowerCase();
-
-      progressSetState?.call(() {
-        currentStep = i + 1;
-        progressStatus = fileName;
-      });
-      await Future.delayed(const Duration(milliseconds: 15));
-
-      final bytes = await img.readAsBytes();
-      final entryName = 'page_${i.toString().padLeft(4, '0')}.$ext';
-      archive.addFile(ArchiveFile(entryName, bytes.length, bytes));
-    }
-
-    final appDir = await getApplicationDocumentsDirectory();
-    final safeTitle = bookTitle.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final outFile = File('${appDir.path}/$safeTitle.cbz');
-    final zipBytes = ZipEncoder().encode(archive);
-    await outFile.writeAsBytes(zipBytes!);
-
-    final targetGroup = _selectedGroup == '전체' ? '미분류' : _selectedGroup;
-    await StorageService.setBookGroup(outFile.path, targetGroup);
-
-    if (mounted) {
-      Navigator.pop(context);
-    }
-
-    await _loadLibrary();
-    if (mounted) {
-      _showCreatedSnack(_tr('저장', 'Saved', '已保存', '保存'), outFile);
     }
   }
 
@@ -3743,158 +3598,89 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
 
   /// [☰ 그룹] 단추를 눌렀을 때: 바로 아래로 그룹 목록 (고르기·끌어 순서 바꾸기·꾹 눌러 이름 수정/삭제·추가)
   Future<void> _showGroupJumpMenu() async {
+    final List<String> groups = _groups.where((g) => g != '전체').toList();
+    Widget leadingOf(String g) {
+      final ext = _groupFormatExt(g);
+      return ext == null ? GroupFolderIcon(size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant) : FileTypeIcon(ext: ext, size: 20);
+    }
+
+    String? picked;
     if (StorageService.simpleStyle) {
-      final List<String> groups = _groups.where((g) => g != '전체').toList();
-      final String? picked = await showViewerDialog<String>(
+      // 와이드: 화면 가운데 커지는 창 안에 컴팩트와 동일한 그룹 목록 패널(손잡이·구분선·최대 8개·하단 그룹 추가) 표시
+      picked = await showViewerDialog<String>(
         context,
         (ctx) => Center(
           child: viewerPanel(
             ctx,
-            color: Theme.of(ctx).colorScheme.surfaceContainerLow,
-            elevation: 6,
+            color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
+            elevation: 0,
+            radius: 20,
             width: math.min(440, MediaQuery.sizeOf(ctx).width - 40),
-            child: StatefulBuilder(
-              builder: (ctx, setPanel) {
-                final cs = Theme.of(ctx).colorScheme;
-                return ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.65),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 12, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _tr('그룹 목록', 'Groups', '分组列表', 'グループ一覧'),
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: () => Navigator.of(ctx).pop('__add__'),
-                              icon: const Icon(Icons.add, size: 18),
-                              label: Text(_tr('그룹 추가', 'Add Group', '添加分组', 'グループ追加')),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Flexible(
-                        child: ListView(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.only(bottom: 12),
-                          children: [
-                            ListTile(
-                              leading: const FolderDocsIcon(size: 20),
-                              title: Text(_localizeGroupName('전체'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                              trailing: !_favoritesOnly && _selectedGroup == '전체' ? Icon(Icons.check, color: AppColors.mark(ctx)) : null,
-                              onTap: () => Navigator.of(ctx).pop('전체'),
-                            ),
-                            for (final g in groups)
-                              ListTile(
-                                leading: _groupLeading(g, 20),
-                                title: Text(_localizeGroupName(g), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (!_favoritesOnly && _selectedGroup == g) Icon(Icons.check, color: AppColors.mark(ctx)),
-                                    if (g != '미분류')
-                                      PopupMenuButton<String>(
-                                        icon: Icon(Icons.more_horiz, size: 20, color: cs.onSurfaceVariant),
-                                        onSelected: (act) async {
-                                          if (act == 'rename') {
-                                            final next = await _renameGroupDialog(g);
-                                            if (next != null) {
-                                              final i = groups.indexOf(g);
-                                              if (i >= 0) groups[i] = next;
-                                              setPanel(() {});
-                                            }
-                                          } else if (act == 'delete') {
-                                            final ok = await _confirmDeleteGroup(g);
-                                            if (ok) {
-                                              groups.remove(g);
-                                              setPanel(() {});
-                                            }
-                                          }
-                                        },
-                                        itemBuilder: (_) => [
-                                          PopupMenuItem(value: 'rename', child: Text(_tr('이름 수정', 'Rename', '重命名', '名前を変更'))),
-                                          PopupMenuItem(value: 'delete', child: Text(_tr('그룹 삭제', 'Delete Group', '删除分组', 'グループ削除'))),
-                                        ],
-                                      ),
-                                  ],
-                                ),
-                                onTap: () => Navigator.of(ctx).pop(g),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
+            child: GroupDropdownPanel(
+              groups: groups,
+              selected: _favoritesOnly ? '' : _selectedGroup,
+              labelOf: _localizeGroupName,
+              leadingOf: leadingOf,
+              allLeading: const FolderDocsIcon(size: 20),
+              allLabel: _localizeGroupName('전체'),
+              favLabel: _tr('즐겨찾기', 'Favorites', '收藏', 'お気に入り'),
+              addLabel: _tr('그룹 추가', 'Add Group', '添加分组', 'グループ追加'),
+              renameLabel: _tr('이름 수정', 'Rename', '重命名', '名前を変更'),
+              deleteLabel: _tr('그룹 삭제', 'Delete Group', '删除分组', 'グループ削除'),
+              showFav: false,
+              fromBottom: false,
+              onReorder: (order) {
+                setState(() => _groups = ['전체', ...order]);
+                StorageService.setGroupOrder(order);
               },
+              onRename: _renameGroupDialog,
+              onDelete: _confirmDeleteGroup,
+              onAdd: _createNewGroupDialog,
             ),
           ),
         ),
       );
-      if (!mounted || picked == null) return;
-      if (picked == '__add__') {
-        await _createNewGroupDialog();
-        return;
-      }
-      setState(() {
-        _closeSearch();
-        _favoritesOnly = false;
-        _selectedGroup = picked;
-      });
-      return;
+    } else {
+      final box = _allGroupChipKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final RenderObject? overlayBox = Navigator.of(context).overlay?.context.findRenderObject();
+      final Offset topLeft = box.localToGlobal(Offset.zero, ancestor: overlayBox);
+      final Rect anchor = topLeft & box.size;
+      picked = await Navigator.of(context).push<String>(
+        GroupDropdownRoute(
+          anchor: anchor,
+          fromBottom: true,
+          beside: false,
+          showFav: true,
+          barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+          groups: groups,
+          selected: _favoritesOnly ? kFavoritesGroupKey : _selectedGroup,
+          labelOf: _localizeGroupName,
+          leadingOf: leadingOf,
+          allLeading: const FolderDocsIcon(size: 20),
+          allLabel: _localizeGroupName('전체'),
+          favLabel: _tr('즐겨찾기', 'Favorites', '收藏', 'お気に入り'),
+          addLabel: _tr('그룹 추가', 'Add Group', '添加分组', 'グループ追加'),
+          renameLabel: _tr('이름 수정', 'Rename', '重命名', '名前を変更'),
+          deleteLabel: _tr('그룹 삭제', 'Delete Group', '删除分组', 'グループ削除'),
+          onReorder: (order) {
+            setState(() => _groups = ['전체', ...order]);
+            StorageService.setGroupOrder(order);
+          },
+          onRename: _renameGroupDialog,
+          onDelete: _confirmDeleteGroup,
+          onAdd: _createNewGroupDialog,
+        ),
+      );
     }
-    final box = _allGroupChipKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    // 앱 전체를 크게 보는 태블릿에서도 단추 바로 아래에 오도록 (메뉴가 놓이는 화면 기준 좌표)
-    final RenderObject? overlayBox = Navigator.of(context).overlay?.context.findRenderObject();
-    final Offset topLeft = box.localToGlobal(Offset.zero, ancestor: overlayBox);
-    final Rect anchor = topLeft & box.size;
-    final picked = await Navigator.of(context).push<String>(
-      GroupDropdownRoute(
-        anchor: anchor,
-        // 기본 스타일(아래 막대): 같은 목록이 밑에서 위로 / 심플(왼쪽 막대): 단추 오른쪽 옆으로
-        fromBottom: !StorageService.simpleStyle,
-        beside: StorageService.simpleStyle,
-        showFav: !StorageService.simpleStyle, // 와이드: 즐겨찾기는 왼쪽 막대에 따로
-        barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-        groups: _groups.where((g) => g != '전체').toList(),
-        selected: _favoritesOnly && !StorageService.simpleStyle ? kFavoritesGroupKey : _selectedGroup,
-        labelOf: _localizeGroupName,
-        leadingOf: (g) {
-          final ext = _groupFormatExt(g);
-          return ext == null ? GroupFolderIcon(size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant) : FileTypeIcon(ext: ext, size: 20);
-        },
-        allLeading: const FolderDocsIcon(size: 20),
-        allLabel: _localizeGroupName('전체'),
-        favLabel: _tr('즐겨찾기', 'Favorites', '收藏', 'お気に入り'),
-        addLabel: _tr('그룹 추가', 'Add Group', '添加分组', 'グループ追加'),
-        renameLabel: _tr('이름 수정', 'Rename', '重命名', '名前を変更'),
-        deleteLabel: _tr('그룹 삭제', 'Delete Group', '删除分组', 'グループ削除'),
-        onReorder: (order) {
-          setState(() => _groups = ['전체', ...order]);
-          StorageService.setGroupOrder(order);
-        },
-        onRename: _renameGroupDialog,
-        onDelete: _confirmDeleteGroup,
-        onAdd: _createNewGroupDialog,
-      ),
-    );
-    if (!mounted) return;
+    if (!mounted || picked == null) return;
     setState(() {
-      if (picked == null) return;
       _closeSearch();
       if (picked == kFavoritesGroupKey) {
         _favoritesOnly = true;
       } else {
         _favoritesOnly = false;
-        _selectedGroup = picked;
+        _selectedGroup = picked!;
       }
     });
   }
@@ -4204,11 +3990,11 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                   ),
                   trailing: _trashedBooks.isNotEmpty
                       ? Row(mainAxisSize: MainAxisSize.min, children: [
-                        // 모두 복원: 휴지통의 파일을 모두 서재로 되돌림 (비우기 왼쪽)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                          icon: const Icon(Icons.restore_from_trash, size: 16),
-                          label: Text(_tr('모두 복원', 'Restore All', '全部恢复', 'すべて復元')),
+                        // 모두 복원: 문구 없이 전체 복원 전용 아이콘만 표시 (개별 복원 아이콘과 구별)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: _tr('모두 복원', 'Restore All', '全部恢复', 'すべて復元'),
+                          icon: const Icon(Icons.settings_backup_restore_rounded, size: 21),
                           onPressed: () async {
                             for (final tf in List<File>.of(_trashedBooks)) {
                               await _restoreFromTrash(tf);
@@ -4217,10 +4003,10 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                             setModalState(() {});
                           },
                         ),
-                        TextButton.icon(
-                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                          icon: const TrashLidIcon(open: false, color: Colors.redAccent, size: 16),
-                          label: Text(_tr('비우기', 'Empty', '清空', '空にする'), style: const TextStyle(color: Colors.redAccent)),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: _tr('비우기', 'Empty', '清空', '空にする'),
+                          icon: const TrashLidIcon(open: false, color: Colors.redAccent, size: 19),
                           onPressed: () async {
                             final confirmEmpty = await showPopDialog<bool>(
                               context: ctx,
@@ -5480,261 +5266,6 @@ double _edgeAutoScrollStep(double localDy, double viewportHeight, double zone) {
 /// - 그냥 드래그: 목록 스크롤
 /// - 파일을 꾹 누른 채 드래그: 지나가는 파일 연속 선택(가장자리에서 자동 스크롤)
 /// 반환값: 선택한 경로 목록(List<String>) 또는 'browse'(기기에서 선택)
-class _FileMergeSelectDialog extends StatefulWidget {
-  const _FileMergeSelectDialog({
-    required this.files,
-    required this.tr,
-    required this.displayName,
-    required this.title,
-    required this.mergeLabel,
-  });
-
-  final List<File> files;
-  final String Function(String ko, String en, String zh, String ja) tr;
-  final String Function(File f) displayName;
-  final String title;
-  final String mergeLabel;
-  // 행 배치: [순서번호][파일이름][체크칸]
-
-  @override
-  State<_FileMergeSelectDialog> createState() => _FileMergeSelectDialogState();
-}
-
-class _FileMergeSelectDialogState extends State<_FileMergeSelectDialog> {
-  static const double _rowH = 48.0;
-  final ScrollController _sc = ScrollController();
-  final GlobalKey _listKey = GlobalKey();
-  final List<String> _selected = [];
-
-  bool _dragSelecting = false;
-  bool _dragTarget = true;
-  int? _lastIndex;
-  Offset? _tapDownPos;
-  DateTime? _tapDownAt;
-  Offset? _lastDragGlobal;
-  Timer? _edgeTimer;
-
-  @override
-  void dispose() {
-    _edgeTimer?.cancel();
-    _sc.dispose();
-    super.dispose();
-  }
-
-  RenderBox? get _listBox {
-    final box = _listKey.currentContext?.findRenderObject();
-    return (box is RenderBox && box.hasSize) ? box : null;
-  }
-
-  int? _indexAt(Offset global, {bool clampToList = false}) {
-    final box = _listBox;
-    if (box == null || widget.files.isEmpty) return null;
-    double y = box.globalToLocal(global).dy;
-    if (y < 0 || y >= box.size.height) {
-      if (!clampToList) return null;
-      y = y.clamp(0.0, box.size.height - 1).toDouble();
-    }
-    final double off = _sc.hasClients ? _sc.position.pixels : 0.0;
-    final int idx = ((y + off) / _rowH).floor();
-    if (idx < 0 || idx >= widget.files.length) return null;
-    return idx;
-  }
-
-  void _setSelected(int idx, bool select) {
-    final path = widget.files[idx].path;
-    if (select) {
-      if (!_selected.contains(path)) _selected.add(path);
-    } else {
-      _selected.remove(path);
-    }
-  }
-
-  void _applyDragAt(Offset global) {
-    final idx = _indexAt(global, clampToList: true);
-    if (idx == null) return;
-    final int from = _lastIndex ?? idx;
-    if (from == idx && _lastIndex != null) return;
-    setState(() {
-      final int step = idx >= from ? 1 : -1;
-      for (int i = from; ; i += step) {
-        _setSelected(i, _dragTarget);
-        if (i == idx) break;
-      }
-    });
-    _lastIndex = idx;
-  }
-
-  void _ensureEdgeTimer() {
-    _edgeTimer ??= Timer.periodic(const Duration(milliseconds: 16), (t) {
-      final box = _listBox;
-      final g = _lastDragGlobal;
-      if (!mounted || !_dragSelecting || box == null || g == null || !_sc.hasClients) {
-        t.cancel();
-        _edgeTimer = null;
-        return;
-      }
-      final double localDy = box.globalToLocal(g).dy;
-      final double step = _edgeAutoScrollStep(localDy, box.size.height, 44.0);
-      if (step == 0.0) return;
-      final pos = _sc.position;
-      final double target = (pos.pixels + step).clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
-      if (target != pos.pixels) {
-        _sc.jumpTo(target);
-        _applyDragAt(g);
-      }
-    });
-  }
-
-  void _onLongPressStart(LongPressStartDetails d) {
-    final idx = _indexAt(d.globalPosition);
-    if (idx == null) return;
-    HapticFeedback.selectionClick();
-    setState(() {
-      _dragSelecting = true;
-      _dragTarget = !_selected.contains(widget.files[idx].path);
-      _setSelected(idx, _dragTarget);
-    });
-    _lastIndex = idx;
-    _lastDragGlobal = d.globalPosition;
-  }
-
-  void _onLongPressMove(LongPressMoveUpdateDetails d) {
-    if (!_dragSelecting) return;
-    _lastDragGlobal = d.globalPosition;
-    _applyDragAt(d.globalPosition);
-    _ensureEdgeTimer();
-  }
-
-  void _onLongPressEnd() {
-    _dragSelecting = false;
-    _lastIndex = null;
-    _lastDragGlobal = null;
-  }
-
-  Widget _orderBadge(int selIndex) => CircleAvatar(
-        radius: 11,
-        backgroundColor: AppColors.of(context),
-        child: Text(
-          '${selIndex + 1}',
-          style: TextStyle(fontSize: 11, color: AppColors.onSig(context), fontWeight: FontWeight.bold, shadows: AppColors.sigShadows(context)),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final tr = widget.tr;
-    final files = widget.files;
-    return AlertDialog(
-      title: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(widget.title, maxLines: 1, softWrap: false),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              setState(() {
-                if (_selected.length == files.length) {
-                  _selected.clear();
-                } else {
-                  _selected
-                    ..clear()
-                    ..addAll(files.map((e) => e.path));
-                }
-              });
-            },
-            child: Text(tr('전체선택', 'Select All', '全选', 'すべて選択')),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 420,
-        height: 360,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('${tr("선택됨", "Selected", "已选", "選択中")}: ${_selected.length}',
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                TextButton.icon(
-                  icon: const Icon(Icons.folder_open, size: 14),
-                  label: Text(tr('기기에서 선택', 'Browse Device', '从设备选择', '端末から選択')),
-                  onPressed: () => Navigator.pop(context, 'browse'),
-                ),
-              ],
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: GestureDetector(
-                onLongPressStart: _onLongPressStart,
-                onLongPressMoveUpdate: _onLongPressMove,
-                onLongPressEnd: (_) => _onLongPressEnd(),
-                onLongPressCancel: _onLongPressEnd,
-                child: ListView.builder(
-                  key: _listKey,
-                  controller: _sc,
-                  itemExtent: _rowH,
-                  itemCount: files.length,
-                  itemBuilder: (_, idx) {
-                    final f = files[idx];
-                    final selIndex = _selected.indexOf(f.path);
-                    final checked = selIndex != -1;
-                    final checkbox = IgnorePointer(child: Checkbox(value: checked, onChanged: (_) {}));
-                    final name = Expanded(
-                      child: Text(widget.displayName(f), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    );
-                    // 한 번 누르면 바로 선택/해제 (화면 끌기·길게 누르기와 겨루지 않게 손을 뗄 때 직접 판단)
-                    return Listener(
-                      onPointerDown: (e) {
-                        _tapDownPos = e.position;
-                        _tapDownAt = DateTime.now();
-                      },
-                      onPointerUp: (e) {
-                        final p0 = _tapDownPos, t0 = _tapDownAt;
-                        _tapDownPos = null;
-                        if (p0 == null || t0 == null || _dragSelecting) return;
-                        if ((e.position - p0).distance > 14 || DateTime.now().difference(t0).inMilliseconds > 450) return;
-                        setState(() => _setSelected(idx, !_selected.contains(f.path)));
-                      },
-                      child: InkWell(
-                      onTap: () {},
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 40,
-                            child: checked ? Center(child: _orderBadge(selIndex)) : null,
-                          ),
-                          name,
-                          checkbox,
-                        ],
-                      ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('취소', 'Cancel', '取消', 'キャンセル'))),
-        ElevatedButton(
-          onPressed: _selected.length >= 2 ? () => Navigator.pop(context, List<String>.of(_selected)) : null,
-          child: Text(widget.mergeLabel),
-        ),
-      ],
-    );
-  }
-}
-
-
 /// 즐겨찾기로 자리가 바뀌는 파일: 사라졌다가([shrinking]) 새 자리에서 나타남([growAt] 직후).
 /// 표지형은 가운데로 작아졌다 커지고, 목록형([slide])은 오른쪽으로 밀려 나갔다가 오른쪽에서 밀려 들어옴
 class _FavoritePop extends StatefulWidget {

@@ -6,29 +6,32 @@ import 'app_colors.dart';
 /// 읽기 방향 아이콘: 엇갈린 두 화살표(⇄). 위는 →(좌→우), 아래는 ←(우→좌).
 /// 지금 읽는 방향의 화살표만 시그니처 색
 class DirectionArrowIcon extends StatelessWidget {
-  const DirectionArrowIcon({super.key, required this.rightToLeft, this.size = 22});
+  const DirectionArrowIcon({super.key, required this.rightToLeft, this.size = 22, this.color});
 
   final bool rightToLeft;
   final double size;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(painter: _ArrowPainter(rightToLeft)),
+        child: CustomPaint(painter: _ArrowPainter(rightToLeft, color ?? Colors.white)),
       );
 }
 
 class _ArrowPainter extends CustomPainter {
-  _ArrowPainter(this.rightToLeft);
+  _ArrowPainter(this.rightToLeft, this.idleColor);
   final bool rightToLeft;
+  final Color idleColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double w = size.width, h = size.height;
-    final double stroke = math.max(1.6, w * 0.095);
+    final double stroke = math.max(1.5, w * 0.095);
     final double head = w * 0.2;
-    const Color active = AppColors.signature, idle = Colors.white;
+    const Color active = AppColors.signature;
+    final Color idle = idleColor;
     void arrow(double y, double from, double to, Color color) {
       final paint = Paint()
         ..color = color
@@ -52,5 +55,5 @@ class _ArrowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ArrowPainter old) => old.rightToLeft != rightToLeft;
+  bool shouldRepaint(_ArrowPainter old) => old.rightToLeft != rightToLeft || old.idleColor != idleColor;
 }

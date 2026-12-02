@@ -794,6 +794,55 @@ Future<String?> showRotationDialog(BuildContext context, {required String curren
   return selected;
 }
 
+/// 배경 색상 고르기 창 (화면 회전 창과 같은 카드형 디자인): 라이트 · 다크 · 편안함 (· EPUB 세피아)
+Future<String?> showBgThemeDialog(
+  BuildContext context, {
+  required String current,
+  required bool allowSepia,
+  required ViewerTr tr,
+}) async {
+  String selected = current;
+  final List<String> modes = ['white', 'dark', 'comfort', if (allowSepia) 'sepia'];
+  await _centerDialog<void>(context, (ctx) {
+    final cs = Theme.of(ctx).colorScheme;
+    return StatefulBuilder(
+      builder: (ctx, setState) => _choiceDialogBody<String>(
+        ctx,
+        title: tr('배경 색상', 'Background Color', '背景颜色', '背景色'),
+        options: [
+          for (final value in modes)
+            (
+              value,
+              switch (value) {
+                'dark' => const Icon(Icons.dark_mode_outlined),
+                'comfort' => const Icon(Icons.wb_incandescent_outlined),
+                'sepia' => ParchmentIcon(size: 26, color: cs.onSurface),
+                _ => const Icon(Icons.light_mode_outlined),
+              },
+              switch (value) {
+                'dark' => tr('다크', 'Dark', '深色', 'ダーク'),
+                'comfort' => tr('편안함', 'Comfort', '护眼', '目に優しい'),
+                'sepia' => tr('세피아', 'Sepia', '棕褐色', 'セピア'),
+                _ => tr('라이트', 'Light', '浅色', 'ライト'),
+              },
+              switch (value) {
+                'dark' => tr('어두운 배경으로 눈부심을 줄여요', 'Dark background reduces glare', '深色背景可减少刺眼', '暗い背景でまぶしさを抑えます'),
+                'comfort' => tr('따뜻한 색감으로 눈의 피로를 줄여요', 'Warm tint reduces eye strain', '暖色调可缓解眼部疲劳', '暖かな色合いで目の疲れを和らげます'),
+                'sepia' => tr('종이책처럼 부드러운 세피아 배경', 'Paper-like soft sepia background', '如纸质书般柔和的棕褐色背景', '紙の本のように柔らかなセピア背景'),
+                _ => tr('밝고 선명한 기본 배경', 'Bright and crisp default background', '明亮清晰的默认背景', '明るくくっきりした標準背景'),
+              },
+            ),
+        ],
+        selected: selected,
+        onTap: (v) => setState(() => selected = v),
+      ),
+    );
+  });
+  if (selected == current) return null;
+  await _afterDialogClosed();
+  return selected;
+}
+
 /// 쪽 번호 이름: '12페이지' · '12, 13페이지'
 String pagesLabel(int page, int? next, ViewerTr tr) => next == null
     ? tr('$page페이지', 'Page $page', '第$page页', '${page}ページ')
@@ -880,12 +929,12 @@ Widget bookmarkSheetHeader(BuildContext context,
       ),
     ]),
     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-      // 지우기: 북마크가 있을 때만 (아이콘과 글자 모두 빨강)
+      // 모두 지우기: 문구 없이 휴지통 아이콘만 표시
       if (canClear) ...[
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: Colors.redAccent, visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
-          icon: const TrashLidIcon(open: false, size: 16, color: Colors.redAccent),
-          label: Text(tr('지우기', 'Delete', '删除', '削除')),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: tr('모두 지우기', 'Clear All', '全部删除', 'すべて削除'),
+          icon: const TrashLidIcon(open: false, size: 19, color: Colors.redAccent),
           onPressed: onClearAll,
         ),
         const SizedBox(width: 4),

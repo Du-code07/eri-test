@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_colors.dart';
+import 'direction_arrow_icon.dart';
 import 'memo_tools.dart' show EraserIcon, FingerDrawIcon, MemoToolIcon, MemoTools;
 import 'morph_icons.dart' show MoonMorphIcon;
 import 'quick_tool_bar.dart';
@@ -45,16 +46,18 @@ class ToolbarLayout {
 
   static const List<String> _legacyDefaultTop = ['find', 'slideshow', 'theme', 'toc'];
   static const List<String> _legacyDefaultBar = ['prevChapter', 'nextChapter', 'prev', 'next', 'rotate', 'display', 'trim', 'mode', 'direction', 'fontsize', 'memo', 'edit', 'bookmark'];
+  static const List<String> _legacyDefaultTop2 = ['memo', 'edit'];
+  static const List<String> _legacyDefaultBar2 = ['prevChapter', 'nextChapter', 'fontsize', 'slideshow', 'direction', 'prev', 'next', 'rotate', 'display', 'mode', 'trim', 'find', 'bookmark', 'toc', 'theme'];
 
-  static const List<String> defaultTop = ['memo', 'edit'];
+  static const List<String> defaultTop = ['memo', 'edit', 'theme'];
   static const List<String> defaultBar = [
     'prevChapter',
     'nextChapter',
     'fontsize',
     'slideshow',
-    'direction',
     'prev',
     'next',
+    'direction',
     'rotate',
     'display',
     'mode',
@@ -62,7 +65,6 @@ class ToolbarLayout {
     'find',
     'bookmark',
     'toc',
-    'theme',
   ];
   static const List<String> defaultMemo = ['finger', 'pen', 'hl', 'tape', 'eraser', 'hideAll', 'undo', 'redo'];
   static const List<String> defaultEdit = ['bold', 'italic', 'underline', 'size', 'color', 'undo', 'redo'];
@@ -122,7 +124,7 @@ class ToolbarLayout {
       }
       final hidden = {for (final e in (m['hidden'] as List? ?? const [])) if (known.contains(e)) e as String};
       // 이전 기본값을 그대로 쓰던 사용자는 새 기본 배치로 자동 전환
-      if (hidden.isEmpty && _listEq(top, _legacyDefaultTop) && _listEq(bar, _legacyDefaultBar)) {
+      if (hidden.isEmpty && ((_listEq(top, _legacyDefaultTop) && _listEq(bar, _legacyDefaultBar)) || (_listEq(top, _legacyDefaultTop2) && _listEq(bar, _legacyDefaultBar2)))) {
         top
           ..clear()
           ..addAll(defaultTop);
@@ -212,7 +214,7 @@ Widget toolbarCatalogIcon(String id, Color color, {double size = 20}) => switch 
       'display' => pageDisplayGlyph('auto', size: size, color: color),
       'trim' => Icon(Icons.fit_screen_rounded, color: color, size: size),
       'mode' => PageModeIcon(mode: 'tap', size: size, color: color),
-      'direction' => Icon(Icons.swap_horiz_rounded, color: color, size: size + 1),
+      'direction' => DirectionArrowIcon(rightToLeft: false, size: size - 2, color: color),
       'fontsize' => Icon(Icons.format_size_rounded, color: color, size: size),
       'memo' => MemoToolIcon(kind: 'memo', color: color, size: size + 2),
       'edit' => Icon(Icons.edit_note_rounded, color: color, size: size + 2),

@@ -283,6 +283,8 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
         ];
       case _GuideKind.viewer:
         return [
+          _Step('theme', tr('배경 색상 (PPT·엑셀 미지원)', 'Background Color (Not for PPT/Excel)', '背景颜色（不支持 PPT·Excel）', '背景色（PPT・Excel非対応）'),
+              tr('파일 배경을 바꿀 수 있어요', 'Change the file background', '可以更改文件背景', 'ファイルの背景を変えられます')),
           _Step('prevChapter', tr('이전 챕터 (PDF·TXT·CBZ·한글·워드·PPT·엑셀 미지원)', 'Previous Chapter (EPUB only)', '上一章（不支持 EPUB 以外格式）', '前の章（EPUB以外非対応）'),
               tr('EPUB 전자책에서 이전 챕터로 이동해요', 'Move to the previous chapter in EPUB books', '在 EPUB 电子书中跳转到上一章', 'EPUB電子書籍で前の章へ移動します')),
           _Step('nextChapter', tr('다음 챕터 (PDF·TXT·CBZ·한글·워드·PPT·엑셀 미지원)', 'Next Chapter (EPUB only)', '下一章（不支持 EPUB 以外格式）', '次の章（EPUB以外非対応）'),
@@ -291,10 +293,10 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
               tr('EPUB 전자책의 글자 크기를 스크롤로 조절해요', 'Adjust EPUB text size with the scroll wheel', '通过滚动调节 EPUB 电子书的字号', 'EPUB電子書籍の文字サイズをスクロールで調整します')),
           _Step('slideshow', tr('슬라이드 쇼 (PPT 전용)', 'Slide Show (PPT only)', '幻灯片放映（仅限 PPT）', 'スライドショー（PPT専用）'),
               tr('프레젠테이션을 전체 화면 슬라이드 쇼로 봐요', 'View presentations in full-screen slide show mode', '以全屏幻灯片放映方式查看演示文稿', 'プレゼンテーションを全画面スライドショーで見ます')),
-          _Step('direction', tr('읽기 방향 (TXT·PPT·엑셀 미지원)', 'Reading Direction (Not for TXT/PPT/Excel)', '阅读方向（不支持 TXT·PPT·Excel）', '読む方向（TXT・PPT・Excel非対応）'),
-              tr('페이지 넘기는 방향을 바꿀 수 있어요', 'Change the page-turning direction', '可以更改翻页方向', 'ページをめくる方向を変えられます')),
           _Step('prev', tr('이전 파일', 'Previous File', '上一个文件', '前のファイル'), tr('같은 그룹의 이전 파일을 열어요', 'Open the previous file in the same group', '打开同一分组中的上一个文件', '同じグループの前のファイルを開きます')),
           _Step('next', tr('다음 파일', 'Next File', '下一个文件', '次のファイル'), tr('같은 그룹의 다음 파일을 열어요', 'Open the next file in the same group', '打开同一分组中的下一个文件', '同じグループの次のファイルを開きます')),
+          _Step('direction', tr('읽기 방향 (TXT·PPT·엑셀 미지원)', 'Reading Direction (Not for TXT/PPT/Excel)', '阅读方向（不支持 TXT·PPT·Excel）', '読む方向（TXT・PPT・Excel非対応）'),
+              tr('페이지 넘기는 방향을 바꿀 수 있어요', 'Change the page-turning direction', '可以更改翻页方向', 'ページをめくる方向を変えられます')),
           _Step('rotate', tr('화면 회전', 'Rotate Screen', '旋转屏幕', '画面回転'),
               tr('화면 회전 방식을 골라요', 'Choose the screen rotation mode', '选择屏幕旋转方式', '画面の回転方法を選びます')),
           _Step('display', tr('페이지 표시 (PPT·엑셀 미지원)', 'Page Display (Not for PPT/Excel)', '页面显示（不支持 PPT·Excel）', 'ページ表示（PPT・Excel非対応）'),
@@ -312,8 +314,6 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
                   '今見ているページをブックマークして、一覧からいつでもすぐ移動できます')),
           _Step('toc', tr('목차 (TXT·PPT·CBZ 미지원)', 'Contents (Not for TXT/PPT/CBZ)', '目录（不支持 TXT·PPT·CBZ）', '目次（TXT・PPT・CBZ非対応）'),
               tr('목차가 있는 파일은 목차를 볼 수 있어요', 'View the table of contents if the file has one', '有目录的文件可以查看目录', '目次があるファイルは目次を見られます')),
-          _Step('theme', tr('배경 색상 (PPT·엑셀 미지원)', 'Background Color (Not for PPT/Excel)', '背景颜色（不支持 PPT·Excel）', '背景色（PPT・Excel非対応）'),
-              tr('파일 배경을 바꿀 수 있어요', 'Change the file background', '可以更改文件背景', 'ファイルの背景を変えられます')),
           _Step('viewer', tr('도구 설정', 'Tool Settings', '工具设置', 'ツール設定'),
               tr('도구의 순서를 바꾸거나 숨길 수 있어요\n(뷰어 도구 막대는 길게 눌러 위치를 변경할 수 있어요)',
                   'Reorder or hide tools\n(Long-press the viewer tool bar to change its position)',
@@ -983,9 +983,9 @@ class _ViewerMock extends StatelessWidget {
         b('nextChapter', const Icon(Icons.keyboard_arrow_down_rounded, size: 20)),
         b('fontsize', const Icon(Icons.format_size_rounded, size: 18)),
         b('slideshow', const Icon(Icons.slideshow, size: 19)),
-        b('direction', const DirectionArrowIcon(rightToLeft: false, size: 20)),
         b('prev', const Icon(Icons.skip_previous_rounded, size: 19)),
         b('next', const Icon(Icons.skip_next_rounded, size: 19)),
+        b('direction', const DirectionArrowIcon(rightToLeft: false, size: 17)),
         b('rotate', rotationGlyph('auto', size: 19, color: Colors.white)),
         b('display', pageDisplayGlyph('one', size: 19, color: Colors.white)),
         b('mode', const PageModeIcon(mode: 'tap+slide', color: Colors.white, size: 19)),
@@ -993,7 +993,6 @@ class _ViewerMock extends StatelessWidget {
         b('find', const Icon(Icons.search, size: 19)),
         b('bookmark', const Icon(Icons.bookmarks_outlined, size: 17)),
         b('toc', const Icon(Icons.list, size: 19)),
-        b('theme', const MoonMorphIcon(filled: false, size: 19, color: Colors.white)),
         Container(width: 1, height: 24, color: Colors.white.withValues(alpha: 0.18)),
         Padding(padding: const EdgeInsets.only(left: 2), child: b('viewer', const Icon(Icons.tune, size: 20))),
       ]),
@@ -1002,7 +1001,18 @@ class _ViewerMock extends StatelessWidget {
       children: [
         const Positioned.fill(child: _SamplePage()),
         Positioned.fill(child: Center(child: SizedBox(key: k('page'), width: 150, height: 150))),
-        Positioned(top: 0, left: 0, right: 0, child: _ViewerTopBar(k: k, tr: tr)),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: _ViewerTopBar(
+            k: k,
+            tr: tr,
+            actions: [
+              ('theme', const MoonMorphIcon(filled: false, size: 19, color: Colors.white)),
+            ],
+          ),
+        ),
         Positioned(
           left: 16,
           right: 16,

@@ -257,24 +257,45 @@ class DocPairIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? Theme.of(context).colorScheme.onSurface;
     final double s = size * 0.78;
+    final double offset = size - s;
     return SizedBox.square(
       dimension: size,
       child: Stack(
         children: [
-          Positioned(left: 0, top: 0, child: FileTypeIcon(ext: 'hwp', size: s, color: c)),
-          // 앞 장(W)은 뒤 장이 비쳐 보이지 않게 바탕색으로 채움
+          // 뒤 장(ㅎ)에서 앞 장(W)이 겹치는 영역만 투명하게(ClipPath) 파내어 어떤 AppBar/스크롤 배경 위에서도 색 차이가 없게 함
+          Positioned(
+            left: 0,
+            top: 0,
+            child: ClipPath(
+              clipper: _DocPairBackClipper(cutRect: Rect.fromLTWH(offset - 0.6, offset - 0.6, s + 1.2, s + 1.2), radius: s * 0.14),
+              child: FileTypeIcon(ext: 'hwp', size: s, color: c),
+            ),
+          ),
           Positioned(
             right: 0,
             bottom: 0,
-            child: Container(
-              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(s * 0.12)),
-              child: FileTypeIcon(ext: 'docx', size: s, color: c),
-            ),
+            child: FileTypeIcon(ext: 'docx', size: s, color: c),
           ),
         ],
       ),
     );
   }
+}
+
+class _DocPairBackClipper extends CustomClipper<Path> {
+  const _DocPairBackClipper({required this.cutRect, required this.radius});
+  final Rect cutRect;
+  final double radius;
+
+  @override
+  Path getClip(Size size) {
+    final Path full = Path()..addRect(Offset.zero & size);
+    final Path cut = Path()..addRRect(RRect.fromRectAndRadius(cutRect, Radius.circular(radius)));
+    return Path.combine(PathOperation.difference, full, cut);
+  }
+
+  @override
+  bool shouldReclip(covariant _DocPairBackClipper old) => old.cutRect != cutRect || old.radius != radius;
 }
 
 /// 언어 아이콘: 한글 'ㄱ'과 영문 'A'를 겹쳐 한 글자처럼

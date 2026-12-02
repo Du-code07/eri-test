@@ -1219,7 +1219,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
   }
 
   // 읽기 방향 아이콘: ↔ (지금 방향 쪽 화살촉만 노란색)
-  Widget _buildDualDirectionIcon() => DirectionArrowIcon(rightToLeft: _isMangaRtlMode, size: 20);
+  Widget _buildDualDirectionIcon() => DirectionArrowIcon(rightToLeft: _isMangaRtlMode, size: 17);
 
   // ── 메모 되돌리기 / 다시 실행 ──
   List<int> _visibleMemoPages() {

@@ -1574,7 +1574,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   // 읽기 방향 아이콘: ↔ (지금 방향 쪽 화살촉만 노란색)
-  Widget _buildDualDirectionIcon() => DirectionArrowIcon(rightToLeft: _isMangaRtlMode, size: 20);
+  Widget _buildDualDirectionIcon() => DirectionArrowIcon(rightToLeft: _isMangaRtlMode, size: 17);
 
   // ── 메모 되돌리기 / 다시 실행 (현재 보고 있는 페이지 위치 기준) ──
   Future<void> _applyMemoStrokes(String locKey, List<MemoStroke> strokes) async {
@@ -4059,28 +4059,15 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
   }
 
-  /// 상단바 달 모양: 라이트·다크·편안한 모드 (EPUB은 세피아도) 중 고르기
+  /// 배경 색상 고르기: 화면 회전 창과 동일한 카드형 창으로 라이트·다크·편안함(·EPUB 세피아) 선택
   Future<void> _pickBgTheme(BuildContext btnCtx) async {
-    final box = btnCtx.findRenderObject() as RenderBox?;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final Offset tl = box.localToGlobal(Offset.zero, ancestor: overlay);
     setState(() => _bgMenuOpen = true);
-    // 꾹 눌러 뜨는 메뉴와 같은 움직임: 누른 단추에서 커져 나옴
-    final picked = await Navigator.of(context).push<String>(GroupJumpMenuRoute<String>(
-      anchor: tl & box.size,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      selected: _docComfort ? 'comfort' : _epubBgTheme,
-      compact: true, // 글자 길이만큼만 (오른쪽 빈 공간 없이)
-      items: [
-        ('white', _tr('라이트', 'Light', '浅色', 'ライト'), Icons.light_mode_outlined, null),
-        ('dark', _tr('다크', 'Dark', '深色', 'ダーク'), Icons.dark_mode_outlined, null),
-        ('comfort', _tr('편안함', 'Comfort', '护眼', '目に優しい'), Icons.wb_incandescent_outlined, null),
-        // 세피아: 옛날 종이 모양 (선으로만)
-        if (_isEpub) ('sepia', _tr('세피아', 'Sepia', '棕褐色', 'セピア'), Icons.description_outlined, null),
-      ],
-      leadingFor: (v) => v == 'sepia' ? ParchmentIcon(size: 17, color: Theme.of(context).colorScheme.onSurfaceVariant) : null,
-    ));
+    final picked = await showBgThemeDialog(
+      context,
+      current: _docComfort ? 'comfort' : _epubBgTheme,
+      allowSepia: _isEpub,
+      tr: _tr,
+    );
     if (mounted) setState(() => _bgMenuOpen = false);
     if (picked == null || !mounted) return;
     // 편안한 모드: 라이트 화면 위에 앱의 편안한 모드와 같은 따뜻한 색을 덮음
