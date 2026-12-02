@@ -85,7 +85,7 @@ class ProScreen extends StatelessWidget {
             feature(Icons.document_scanner_outlined, _t('스캔', 'Scan', '扫描', 'スキャン')),
             feature(Icons.photo_library_outlined, _t('이미지 합치기', 'Merge Images', '合并图片', '画像結合')),
             feature(Icons.picture_as_pdf_outlined, _t('PDF 합치기', 'Merge PDFs', '合并 PDF', 'PDF結合')),
-            feature(Icons.edit_note_rounded, _t('편집', 'Edit', '编辑', '編集')),
+            feature(Icons.edit_note_rounded, _t('한글·워드 편집', 'HWP·Word Edit', 'HWP·Word 编辑', 'HWP・Word編集')),
             feature(Icons.add_circle_outline, _t('앞으로 추가되는 유료 기능', 'Paid features added in the future', '今后新增的付费功能', '今後追加される有料機能')),
             const SizedBox(height: 18),
             Container(

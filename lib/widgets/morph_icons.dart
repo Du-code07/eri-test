@@ -356,3 +356,52 @@ class SpinGearIcon extends StatelessWidget {
     );
   }
 }
+
+
+/// 복원 아이콘: settings_backup_restore 모양에서 가운데 점만 뺀 반시계 원호 + 화살표
+class RestoreArcIcon extends StatelessWidget {
+  const RestoreArcIcon({super.key, this.size = 20, this.color});
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color c = color ?? IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(painter: _RestoreArcPainter(c)),
+    );
+  }
+}
+
+class _RestoreArcPainter extends CustomPainter {
+  const _RestoreArcPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double s = size.width / 24.0;
+    final Paint stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final Rect rect = Rect.fromCircle(center: Offset(12.4 * s, 12.0 * s), radius: 7.4 * s);
+    // 왼쪽 위(약 205도)에서 시계방향으로 한 바퀴 돌아 아래쪽(약 145도)까지 이어지는 원호
+    canvas.drawArc(rect, -2.55, 4.75, false, stroke);
+
+    // 반시계 끝(왼쪽 위) 화살촉 (채움 삼각형 대신 깔끔한 라운드 스트로크 V)
+    final double tipX = 12.4 * s + 7.4 * s * math.cos(-2.55);
+    final double tipY = 12.0 * s + 7.4 * s * math.sin(-2.55);
+    final Path head = Path()
+      ..moveTo(tipX - 0.6 * s, tipY - 3.6 * s)
+      ..lineTo(tipX - 0.4 * s, tipY + 0.4 * s)
+      ..lineTo(tipX + 3.6 * s, tipY + 0.2 * s);
+    canvas.drawPath(head, stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RestoreArcPainter old) => old.color != color;
+}

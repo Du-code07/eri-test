@@ -27,6 +27,7 @@ class GroupDropdownRoute extends PopupRoute<String> {
     required this.labelOf,
     required this.leadingOf,
     required this.allLeading,
+    this.title = '',
     required this.allLabel,
     required this.favLabel,
     required this.addLabel,
@@ -51,7 +52,7 @@ class GroupDropdownRoute extends PopupRoute<String> {
   final String Function(String group) labelOf;
   final Widget Function(String group) leadingOf;
   final Widget allLeading;
-  final String allLabel, favLabel, addLabel, renameLabel, deleteLabel;
+  final String title, allLabel, favLabel, addLabel, renameLabel, deleteLabel;
   final void Function(List<String> order) onReorder;
   final Future<String?> Function(String group) onRename;
   final Future<bool> Function(String group) onDelete;
@@ -80,6 +81,7 @@ class GroupDropdownRoute extends PopupRoute<String> {
       labelOf: labelOf,
       leadingOf: leadingOf,
       allLeading: allLeading,
+      title: title,
       allLabel: allLabel,
       favLabel: favLabel,
       addLabel: addLabel,
@@ -144,6 +146,7 @@ class GroupDropdownPanel extends StatefulWidget {
     required this.labelOf,
     required this.leadingOf,
     required this.allLeading,
+    this.title = '',
     required this.allLabel,
     required this.favLabel,
     required this.addLabel,
@@ -162,7 +165,7 @@ class GroupDropdownPanel extends StatefulWidget {
   final String Function(String group) labelOf;
   final Widget Function(String group) leadingOf;
   final Widget allLeading;
-  final String allLabel, favLabel, addLabel, renameLabel, deleteLabel;
+  final String title, allLabel, favLabel, addLabel, renameLabel, deleteLabel;
   final void Function(List<String> order) onReorder;
   final Future<String?> Function(String group) onRename;
   final Future<bool> Function(String group) onDelete;
@@ -460,6 +463,14 @@ class _GroupDropdownPanelState extends State<GroupDropdownPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (r.title.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, r.fromBottom ? 4 : 10, 20, 8),
+                child: Text(
+                  r.title,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: cs.onSurface),
+                ),
+              ),
             _row(key: const ValueKey('dd:all'), value: '전체', leading: r.allLeading, label: r.allLabel),
             if (r.showFav)
               _row(

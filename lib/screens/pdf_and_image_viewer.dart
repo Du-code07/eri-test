@@ -261,14 +261,30 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
 
   /// 앞뒤 쪽 그림을 미리 읽어 둠: 처음 넘기는 쪽도 넘기는 순간 바로 그려져
   /// (책처럼 넘기기에서 아직 안 읽은 쪽이 비어 투명하게 보이던 문제)
+  int _pageDecodeWidthPx(BuildContext ctx, bool spread) {
+    final Size sz = MediaQuery.sizeOf(ctx);
+    final double dpr = MediaQuery.devicePixelRatioOf(ctx).clamp(1.0, 3.0);
+    final double slotW = spread ? (sz.width * 0.5) : sz.width;
+    final double qMul = StorageService.renderQuality.value == 'low'
+        ? 0.9
+        : (StorageService.renderQuality.value == 'medium' ? 1.1 : 1.25);
+    return (slotW * dpr * qMul).round().clamp(480, 2048);
+  }
+
+  ImageProvider _pageImageProvider(int pageIndex, BuildContext ctx, bool spread) {
+    final int cw = _pageDecodeWidthPx(ctx, spread);
+    return ResizeImage.resizeIfNeeded(cw, null, FileImage(_imagePages[pageIndex]));
+  }
+
   void _precacheAround(int page) {
     if (!mounted || _imagePages.isEmpty) return;
     final int step = _lastIsSpreadMode ? 2 : 1;
     final int base = _lastIsSpreadMode ? (page ~/ 2) * 2 : page;
-    for (int i = base - step; i < base + step * 2; i++) {
+    // 앞뒤 2개 스프레드(최대 6장)를 실제 표시와 동일한 ResizeImage 키로 미리 디코딩해 슬라이드 2페이지 버벅임 제거
+    for (int i = base - step; i < base + step * 3; i++) {
       if (i < 0 || i >= _imagePages.length) continue;
       _ensurePageDimensionLoaded(i);
-      precacheImage(FileImage(_imagePages[i]), context).catchError((_) {});
+      precacheImage(_pageImageProvider(i, context, _lastIsSpreadMode), context).catchError((_) {});
     }
   }
 
@@ -1774,11 +1790,13 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     final Widget rightPanel = _isMangaRtlMode
         ? _buildSinglePagePanel(firstPage, spreadSide: 1)
         : (secondPage < _totalPages ? _buildSinglePagePanel(secondPage, spreadSide: 1) : const SizedBox.expand());
-    return Row(
-      children: [
-        Expanded(child: leftPanel),
-        Expanded(child: rightPanel),
-      ],
+    return RepaintBoundary(
+      child: Row(
+        children: [
+          Expanded(child: leftPanel),
+          Expanded(child: rightPanel),
+        ],
+      ),
     );
   }
 
@@ -2180,12 +2198,12 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                   right: spreadSide == -1 ? 2.0 : 0.0,
                   left: spreadSide == 1 ? 2.0 : 0.0,
                 ),
-                child: Image.file(
-                  _imagePages[pageIndex],
+                child: Image(
+                  image: _pageImageProvider(pageIndex, context, spreadSide != 0),
                   fit: BoxFit.contain,
                   alignment: pageAlign,
                   gaplessPlayback: true,
-                  filterQuality: FilterQuality.high,
+                  filterQuality: FilterQuality.medium,
                   width: constraints.maxWidth,
                   height: constraints.maxHeight,
                 ),
@@ -3001,6 +3019,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                     builder: (context, _) => PageView.builder(
                     key: ValueKey('pageview_spread_$isSpread'),
                     controller: _pageController,
+                    allowImplicitScrolling: true,
                     reverse: _isMangaRtlMode,
                     physics: (!_useSwipeTurn ||
                             _curlOn ||

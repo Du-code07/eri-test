@@ -2587,6 +2587,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       // PPT·엑셀은 책처럼 넘기지 않음. '애니메이션 멈추기'를 켜도 책처럼 넘기기는 그대로
       StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation;
 
+  /// 슬라이드 2페이지를 지원하는 모든 파일(한글·워드·TXT)에서 책처럼 넘기기 꺼짐 시 PDF와 동일한 옆으로 밀기 애니메이션 사용
+  bool get _flatSlide2PageOn =>
+      !StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && _isOfflineDocument && !_isSpreadsheet && !_slideShow && !_isPresentation && _bookmarkSpreadNow;
+
+  bool get _slideAnimOn => _curlOn || _flatSlide2PageOn;
+
   /// 종이처럼 넘기기 설정이 바뀌면 EPUB 책 화면 스스로의 밀어 넘기기를 끄고/켬
   void _syncCurlSwipe() {
     if (_isOfflineDocument) return;
@@ -3117,7 +3123,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     final start = _swipeStartPos, t0 = _swipeStartTime;
     if (start == null || t0 == null || _book.busy || _docSel.active || _docPressSelecting || WordSelectionLayer.locked) return;
-    if (!_curlOn || _swipeMultiTouch || _swipeActivePointers != 1) return;
+    if (!_slideAnimOn || _swipeMultiTouch || _swipeActivePointers != 1) return;
     if (_epubZoomScale > 1.03 || _hasTextSelection || _docSel.active || _docPressSelecting || WordSelectionLayer.locked) return;
     if (_isMemoMode && (_isStylusEvent(e) || _allowFingerDrawing)) return;
     final Offset d = e.position - start;
@@ -3127,7 +3133,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (DateTime.now().difference(t0).inMilliseconds > 400) return; // 길게 눌러 끄는 건 글 선택
     final pre = _curlPre;
     _curlPre = null;
-    _book.begin(start, e.position, pre, spread: _bookmarkSpreadNow);
+    _book.begin(start, e.position, pre, spread: _bookmarkSpreadNow, flatSlide: !_curlOn);
   }
 
   /// 화면에 다른 것(메뉴·안내·고른 글 막대 등)이 덮여 있지 않아 보이는 그대로 찍어도 됨
@@ -3297,7 +3303,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       return;
     }
     final size = MediaQuery.sizeOf(context);
-    _book.autoTurn(dx, pre, Offset(dx < 0 ? size.width * 0.9 : size.width * 0.1, size.height * 0.8), spread: _bookmarkSpreadNow);
+    _book.autoTurn(dx, pre, Offset(dx < 0 ? size.width * 0.9 : size.width * 0.1, size.height * 0.8), spread: _bookmarkSpreadNow, flatSlide: !_curlOn);
   }
 
   /// 본문 + 책처럼 넘기기 막 + (워드·한글) 글 고르기 막
@@ -3565,7 +3571,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             // 한 쪽 보기 종이 뒷면: 파일 안 테마를 따름 (라이트 = 흰 종이, 다크 = 검은 종이, 세피아 = 종이 질감)
             backside: _epubBgTheme == 'dark' ? _getBgColor() : (_isPaperTheme ? null : Colors.white),
             textureKey: _epubBodyKey,
-            keepOverlay: _curlOn && !_isTxt,
+            keepOverlay: _slideAnimOn && !_isTxt,
           ),
         ),
         // 워드·한글: 길게 눌러 고른 글 — 바탕·손잡이·[복사 | 모두 선택 | 공유 | 형광펜] 막대
@@ -3766,7 +3772,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _turnBySwipeDirection(double dx) {
     _hasTextSelection = false;
     setState(() => _activeStrokePoints.clear());
-    if (_curlOn) {
+    if (_slideAnimOn) {
       _curlTurn(dx);
       return;
     }

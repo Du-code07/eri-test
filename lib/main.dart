@@ -1206,18 +1206,18 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             'Improved high refresh rate (120Hz) retention, dialog motion and scrolling smoothness in the file viewer',
             '优化文件阅读界面的高刷新率（120Hz）保持以及弹窗动画与滚动流畅度',
             'ファイル閲覧画面の高リフレッシュレート（120Hz）維持とダイアログ動作・スクロールの滑らかさを改善'),
+        _tr('슬라이드 2페이지 넘김을 모든 지원 파일에서 평면 슬라이드로 통일하고, 넘김 버벅거림을 개선',
+            'Unified 2-page slide transition across all supported files and fixed page-turn stuttering',
+            '将所有支持双页滑动的文件统一为平面滑动翻页，并修复翻页卡顿',
+            'スライド2ページ送りを全対応ファイルでフラットスライドに統一し、カクつきを改善'),
         _tr('문서 편집 시 한글 첫 글자가 두 번 입력되던 현상과 스티커 떼기 즉시 반영 오류를 수정',
             'Fixed duplicate first Korean syllable during editing and immediate Peel Stickers refresh',
             '修复编辑时韩文首字重复输入及揭下贴纸即时刷新问题',
             '編集時のハングル首字二重入力とステッカーをはがすの即時反映を修正'),
-        _tr('와이드·컴팩트 그룹 목록과 그룹 메뉴를 통일하고, 배경 색상 선택 창을 카드형으로 개편',
-            'Unified Compact/Wide group lists and menus, and redesigned the Background Color picker into a card dialog',
-            '统一紧凑与宽屏分组列表及分组菜单，并将背景色选择窗改版为卡片样式',
-            'コンパクト・ワイドのグループ一覧とメニューを統一し、背景色選択をカード型に刷新'),
-        _tr('도구 기본 배치(상단바 배경 색상·읽기 방향 위치)와 합치기 드래그·다국어 번역을 정비',
-            'Updated default tool layout, refined merge drag behavior and completed missing multilingual translations',
-            '优化默认工具布局、合并拖动体验并补全多语言翻译',
-            'ツールの標準配置・結合時のドラッグ操作・多言語翻訳を整備'),
+        _tr('와이드·컴팩트 그룹 목록·꺼내기·휴지통 복원 창과 배경 색상·도구 배치를 정비',
+            'Refined Compact/Wide group lists, Trash restore dialogs, card-style background color picker and default tool layout',
+            '优化紧凑与宽屏分组列表、回收站恢复弹窗、卡片式背景色选择及工具默认布局',
+            'グループ一覧・ゴミ箱の復元ダイアログ・カード型背景色選択・ツール標準配置を整備'),
       ];
       await showCenterDialog<void>(
         context: context,
@@ -3027,11 +3027,12 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
         builder: (ctx, setPanel) {
           final cs = Theme.of(ctx).colorScheme;
           return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.65),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
                   child: Text(_tr('그룹 꺼내기', 'Pin Groups', '放出分组', 'グループを置く'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -3048,10 +3049,12 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                   )
                 else
                   Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: 8),
-                      children: [
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 8 * 56.0 + 8.0),
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(bottom: 8),
+                        children: [
                         for (final g in groups)
                           ListTile(
                             leading: _groupLeading(g, 22),
@@ -3066,6 +3069,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                             },
                           ),
                       ],
+                      ),
                     ),
                   ),
               ],
@@ -3617,6 +3621,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
             radius: 20,
             width: math.min(440, MediaQuery.sizeOf(ctx).width - 40),
             child: GroupDropdownPanel(
+              title: _tr('그룹 목록', 'Groups', '分组列表', 'グループ一覧'),
               groups: groups,
               selected: _favoritesOnly ? '' : _selectedGroup,
               labelOf: _localizeGroupName,
@@ -3649,6 +3654,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
       picked = await Navigator.of(context).push<String>(
         GroupDropdownRoute(
           anchor: anchor,
+          title: _tr('그룹 목록', 'Groups', '分组列表', 'グループ一覧'),
           fromBottom: true,
           beside: false,
           showFav: true,
@@ -3990,17 +3996,37 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                   ),
                   trailing: _trashedBooks.isNotEmpty
                       ? Row(mainAxisSize: MainAxisSize.min, children: [
-                        // 모두 복원: 문구 없이 전체 복원 전용 아이콘만 표시 (개별 복원 아이콘과 구별)
+                        // 모두 복원: 가운데 점 없는 복원 호 아이콘 + 확인창
                         IconButton(
                           visualDensity: VisualDensity.compact,
-                          tooltip: _tr('모두 복원', 'Restore All', '全部恢复', 'すべて復元'),
-                          icon: const Icon(Icons.settings_backup_restore_rounded, size: 21),
+                          tooltip: _tr('모두 복원하기', 'Restore All', '全部恢复', 'すべて復元'),
+                          icon: const RestoreArcIcon(size: 20),
                           onPressed: () async {
-                            for (final tf in List<File>.of(_trashedBooks)) {
-                              await _restoreFromTrash(tf);
+                            final confirmRestoreAll = await showPopDialog<bool>(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                title: Text(_tr('모두 복원하기', 'Restore All', '全部恢复', 'すべて復元')),
+                                content: Text(_tr('휴지통의 모든 파일을 복원할까요?', 'Restore all files in Trash?', '确定恢复回收站中的所有文件吗？', 'ゴミ箱内のすべてのファイルを復元しますか？')),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(dCtx, false), child: Text(_tr('취소', 'Cancel', '取消', 'キャンセル'))),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.of(ctx),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    onPressed: () => Navigator.pop(dCtx, true),
+                                    child: Text(_tr('복원', 'Restore', '恢复', '復元')),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmRestoreAll == true) {
+                              for (final tf in List<File>.of(_trashedBooks)) {
+                                await _restoreFromTrash(tf);
+                              }
+                              await _loadLibrary();
+                              setModalState(() {});
                             }
-                            await _loadLibrary();
-                            setModalState(() {});
                           },
                         ),
                         IconButton(
@@ -4073,9 +4099,9 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  TextButton.icon(
-                                    icon: const Icon(Icons.restore_from_trash, size: 16),
-                                    label: Text(_tr('복원', 'Restore', '恢复', '復元')),
+                                  IconButton(
+                                    icon: const RestoreArcIcon(size: 20),
+                                    tooltip: _tr('복원', 'Restore', '恢复', '復元'),
                                     onPressed: () async {
                                       await _restoreFromTrash(tf);
                                       await _loadLibrary();
@@ -4083,7 +4109,7 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                                     },
                                   ),
                                   IconButton(
-                                    icon: const TrashLidIcon(open: false),
+                                    icon: const TrashLidIcon(open: false, size: 20),
                                     tooltip: _tr('영구 삭제', 'Delete Forever', '永久删除', '完全削除'),
                                     onPressed: () async {
                                       final confirmDelete = await showPopDialog<bool>(
