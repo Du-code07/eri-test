@@ -587,7 +587,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
     if (!_isOfflineDocument) {
       try {
-        _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_slideAnimOn);
+        _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_curlOn);
       } catch (_) {}
     }
   }
@@ -1290,7 +1290,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           rtl: _isMangaRtlMode,
           // 여백 줄이기: 끄면 쪽 넘김 보기도 스크롤 보기처럼 원본 비율 그대로
           trimMargins: _trimMargins,
-          slideTurn: _jsSlideOn,
           // 한글·워드 스크롤 보기: 쪽을 세로로 늘어놓음 (내보내는 동안은 쪽 넘김 화면으로)
           vertical: _docVertical,
           onScrollMetrics: (top, height, client) {
@@ -1508,10 +1507,10 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final serial = ++_snapCaptureSerial;
     Future<void>.delayed(const Duration(milliseconds: 400), () async {
       // 책처럼 넘기는 중에는 화면 저장이 끼어들면 버벅이므로 다 넘어간 뒤에 저장
-      for (int i = 0; i < 12 && mounted && (_book.busy || _jsSlideBusy); i++) {
+      for (int i = 0; i < 12 && mounted && _book.busy; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
-      if (!mounted || serial != _snapCaptureSerial || page != _docPage || _book.busy || _jsSlideBusy) return;
+      if (!mounted || serial != _snapCaptureSerial || page != _docPage || _book.busy) return;
       // 넘기는 중·확대 중·필기 중·다른 화면이 덮고 있을 때는 저장하지 않음
       if (_snapShown != null) return;
       if (_isHwpEditMode || _inHwpEditCooldown || _epubZoomScale > 1.03 || _isStylusDown || _activeStrokePoints.isNotEmpty || _slideShow || _findOpen) return;
@@ -1534,19 +1533,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   // 탭 칸·음량 버튼·S펜: 읽기 방향(우→좌)과 상관없이 늘 읽는 순서로 다음/이전
   void _turnNext() {
     setState(() => _activeStrokePoints.clear());
-    if (_flatSlideOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
-      _curlTurn(_isMangaRtlMode ? 1.0 : -1.0);
-      return;
-    }
     _readerNext();
   }
 
   void _turnPrev() {
     setState(() => _activeStrokePoints.clear());
-    if (_flatSlideOn && !_isHwpEditMode && _epubZoomScale <= 1.03 && !_book.busy) {
-      _curlTurn(_isMangaRtlMode ? -1.0 : 1.0);
-      return;
-    }
     _readerPrevious();
   }
 
@@ -2595,114 +2586,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       // PPT·엑셀은 책처럼 넘기지 않음. '애니메이션 멈추기'를 켜도 책처럼 넘기기는 그대로
       StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation;
 
-  /// 슬라이드로 넘기는 파일(한글·워드·TXT·EPUB): 책처럼 넘기기가 꺼져 있으면 한 쪽·두 쪽 모두 PDF처럼 옆으로 밀어 넘김
-  bool get _flatSlideOn =>
-      !StorageService.pageCurl && _useSwipeTurn && !_pageModeScroll && !_isSpreadsheet && !_slideShow && !_isPresentation;
-
-  bool get _slideAnimOn => _curlOn || _flatSlideOn;
-
-  /// 화면을 그림으로 찍어 넘기는 방식 (책처럼 넘기기, TXT·EPUB 옆으로 밀기). 한글·워드 옆으로 밀기는 문서 화면 안에서 직접 옮김
-  bool get _bookSlideOn => _curlOn || (_flatSlideOn && !_jsSlideOn);
-
-  // ── 한글·워드 옆으로 밀어 넘기기: 넘어갈 쪽을 문서 화면 옆에 미리 그려 두고 지금 쪽과 함께 옮김 ──
-  // (화면을 찍지 않으므로 새 쪽을 기다리며 멈추거나 흰 화면이 보이지 않음)
-  bool get _jsSlideOn => _flatSlideOn && _isWordOrHwp && !_isHwpEditMode;
-  bool _jsTracking = false; // 손가락을 따라 옮기는 중
-  bool _jsSlideBusy = false; // 넘김이 끝나길 기다리는 중
-  Offset _jsStart = Offset.zero;
-  DateTime _jsStartTime = DateTime.now();
-  bool _jsFromRight = true;
-  Future<bool>? _jsBeginFuture;
-  int _jsQueued = 0; // 넘기는 중에 또 넘기라고 한 방향 (끝나면 이어서)
-  final ValueNotifier<double> _jsSlideDx = ValueNotifier(0); // 손가락을 따라 옮긴 거리 (메모·책갈피도 함께 옮김)
-  bool _jsSlideHide = false; // 손을 뗀 뒤 넘어가는 동안 메모·책갈피를 잠깐 숨김 (새 쪽 자리를 받으면 다시 보임)
-  static const int _jsSlideMs = 300;
-
-  int _jsDirOf(double dx) => ((dx < 0) != _isMangaRtlMode) ? 1 : -1;
-
-  void _jsSlideStart(Offset start, Offset now) {
-    final double dx = now.dx - start.dx;
-    final int dir = _jsDirOf(dx);
-    if (_jsSlideBusy || !_canTurnSwipe(dir)) return;
-    _jsTracking = true;
-    _jsSlideBusy = true;
-    _jsStart = start;
-    _jsStartTime = DateTime.now();
-    _jsFromRight = dx < 0;
-    _navDir = dir;
-    _jsBeginFuture = _hwpController.slideBegin(dir, _jsFromRight).then((ok) {
-      // 옆에 그려 둘 수 없으면(확대 중 등) 넘기지 않음
-      if (!ok && _jsTracking) {
-        _jsTracking = false;
-        _jsSlideDx.value = 0;
-        _jsSlideBusy = false;
-      }
-      return ok;
-    });
-    _jsSlideMove(now);
-  }
-
-  void _jsSlideMove(Offset p) {
-    if (!_jsTracking) return;
-    final double raw = p.dx - _jsStart.dx;
-    final double dx = _jsFromRight ? math.min(0.0, raw) : math.max(0.0, raw);
-    _jsSlideDx.value = dx;
-    _hwpController.slideMove(dx);
-  }
-
-  Future<void> _jsSlideRelease({bool cancel = false}) async {
-    if (!_jsTracking) return;
-    _jsTracking = false;
-    final double w = MediaQuery.sizeOf(context).width;
-    final double moved = _jsSlideDx.value.abs();
-    final int ms = DateTime.now().difference(_jsStartTime).inMilliseconds;
-    final bool commit = !cancel && ((ms < 350 && moved > 30) || moved > w * 0.3);
-    if (mounted) setState(() => _jsSlideHide = true);
-    final bool began = await (_jsBeginFuture ?? Future<bool>.value(false));
-    final bool turned = began &&
-        await _hwpController.slideEnd(commit, commit ? _jsSlideMs : 220).timeout(const Duration(seconds: 3), onTimeout: () => commit);
-    await _jsSlideFinish(turned);
-  }
-
-  /// 손가락 없이 한 번에 넘김 (누르기·음량 버튼·빠른 밀기)
-  Future<void> _jsSlideAuto(int dir) async {
-    if (_jsSlideBusy) {
-      _jsQueued = dir;
-      return;
-    }
-    if (!_canTurnSwipe(dir)) return;
-    _jsSlideBusy = true;
-    _navDir = dir;
-    if (mounted) setState(() => _jsSlideHide = true);
-    final bool turned = await _hwpController
-        .slideAuto(dir, (dir > 0) != _isMangaRtlMode, _jsSlideMs)
-        .timeout(const Duration(seconds: 3), onTimeout: () => true);
-    if (!turned && mounted) {
-      // 옆에 그려 둘 수 없는 상태(확대 중 등): 바로 넘김
-      if (dir > 0) {
-        _readerNext();
-      } else {
-        _readerPrevious();
-      }
-    }
-    await _jsSlideFinish(turned);
-  }
-
-  Future<void> _jsSlideFinish(bool turned) async {
-    _jsSlideDx.value = 0;
-    if (mounted && turned) await _refreshPageFrames();
-    if (mounted && _jsSlideHide) setState(() => _jsSlideHide = false);
-    _jsSlideBusy = false;
-    final int queued = _jsQueued;
-    _jsQueued = 0;
-    if (queued != 0 && mounted) unawaited(_jsSlideAuto(queued));
-  }
-
-  /// 종이처럼 넘기기/평면 슬라이드 설정이 바뀌면 EPUB 책 화면 스스로의 밀어 넘기기를 끄고/켬
+  /// 종이처럼 넘기기 설정이 바뀌면 EPUB 책 화면 스스로의 밀어 넘기기를 끄고/켬
   void _syncCurlSwipe() {
     if (_isOfflineDocument) return;
     try {
-      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_slideAnimOn);
+      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_curlOn);
     } catch (_) {}
   }
 
@@ -2727,29 +2615,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     liveReady: _curlLiveReady,
     // 이전 쪽으로 되돌아올 때: 다음 쪽으로 넘어오며 떠나온 쪽 그림을 바로 씀 (글이 깜빡이지 않게)
     reverseFront: _takeBackShot,
-    // 옆으로 밀기: 지나온 쪽 그림이나 전에 저장해 둔 쪽 화면을 바로 밀어 넣음 (새 쪽이 그려지길 기다리지 않게)
-    incomingGuess: _incomingGuess,
   )..addListener(_onBookCurlChanged);
-
-  Future<ui.Image?> _incomingGuess(int dir) async {
-    if (dir < 0) {
-      final ui.Image? back = _takeBackShot();
-      if (back != null) return back;
-    }
-    if (!_snapEligible || _isTxt || _docVertical || _epubZoomScale > 1.03) return null;
-    final int target = _docPage + dir * _snapStep;
-    if (target < 0 || (_docPageCount > 0 && target >= _docPageCount)) return null;
-    final File? file = _snapFile(target);
-    if (file == null || !file.existsSync()) return null;
-    try {
-      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
-      final img = (await codec.getNextFrame()).image;
-      codec.dispose();
-      return img;
-    } catch (_) {
-      return null;
-    }
-  }
 
   // 지나온 쪽 그림들 (최근 10장, 한 장에 화면 한 장 크기 메모리). key = 그 쪽에서 다음 쪽으로 넘어가 도착한 쪽의 자리
   final List<({ui.Image image, String? key})> _backShots = [];
@@ -2891,9 +2757,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _scheduleIdleShot() {
     _dropIdleShot();
     // 책처럼 넘기기용 (스냅샷 끄기 설정, 편집 모드 중이거나 방금 종료한 직후에는 찍지 않음)
-    if (StorageService.pageSnapshotOff.value || !_bookSlideOn || _isTxt || _isHwpEditMode || _inHwpEditCooldown) return;
+    if (StorageService.pageSnapshotOff.value || !_curlOn || _isTxt || _isHwpEditMode || _inHwpEditCooldown) return;
     _idleShotTimer = Timer(const Duration(milliseconds: 380), () async {
-      if (!mounted || !_bookSlideOn || _book.busy || _isHwpEditMode || _inHwpEditCooldown) return;
+      if (!mounted || !_curlOn || _book.busy || _isHwpEditMode || _inHwpEditCooldown) return;
       if (_epubZoomScale > 1.03 || !_docViewNone) return; // 확대해 둔 동안은 찍지 않음
       if (_isOfflineDocument && _lastReadyPage != _docPage) return; // 다 그려지면 다시 불림
       final key = _curlShotKey();
@@ -3248,13 +3114,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _book.update(e.position);
       return;
     }
-    if (_jsTracking) {
-      _jsSlideMove(e.position);
-      return;
-    }
     final start = _swipeStartPos, t0 = _swipeStartTime;
     if (start == null || t0 == null || _book.busy || _docSel.active || _docPressSelecting || WordSelectionLayer.locked) return;
-    if (!_slideAnimOn || _swipeMultiTouch || _swipeActivePointers != 1) return;
+    if (!_curlOn || _swipeMultiTouch || _swipeActivePointers != 1) return;
     if (_epubZoomScale > 1.03 || _hasTextSelection || _docSel.active || _docPressSelecting || WordSelectionLayer.locked) return;
     if (_isMemoMode && (_isStylusEvent(e) || _allowFingerDrawing)) return;
     final Offset d = e.position - start;
@@ -3262,13 +3124,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (_curlPre == null && d.dx.abs() >= 5 && d.dx.abs() > d.dy.abs()) _curlPrecapture();
     if (d.dx.abs() < 16 || d.dx.abs() < d.dy.abs() * 1.2) return;
     if (DateTime.now().difference(t0).inMilliseconds > 400) return; // 길게 눌러 끄는 건 글 선택
-    if (_jsSlideOn) {
-      _jsSlideStart(start, e.position);
-      return;
-    }
     final pre = _curlPre;
     _curlPre = null;
-    _book.begin(start, e.position, pre, spread: _bookmarkSpreadNow, flatSlide: !_curlOn);
+    _book.begin(start, e.position, pre, spread: _bookmarkSpreadNow);
   }
 
   /// 화면에 다른 것(메뉴·안내·고른 글 막대 등)이 덮여 있지 않아 보이는 그대로 찍어도 됨
@@ -3412,9 +3270,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     }
   }
 
-  /// 손가락이 옆으로 움직이기 시작하면 미리 지금 화면을 찍어 둠 (책처럼 넘기기·두 쪽 옆으로 밀기일 때만)
+  /// 손가락이 닿으면 미리 지금 화면을 찍어 둠 (종이처럼 넘기기가 켜져 있을 때만)
   void _curlPrecapture() {
-    if (!_bookSlideOn || _book.busy) return;
+    if (!_curlOn || _book.busy) return;
     final old = _curlPre;
     final shot = _idleShot;
     // 미리 찍어 둔 지금 쪽이 있으면 바로 씀 (찍는 동안 기다리지 않음)
@@ -3431,10 +3289,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
 
   /// 손가락으로 끌지 않고 빠르게 밀었을 때: 한 번에 책처럼 넘김
   void _curlTurn(double dx) {
-    if (_jsSlideOn) {
-      unawaited(_jsSlideAuto(_jsDirOf(dx)));
-      return;
-    }
     final pre = _curlPre;
     _curlPre = null;
     if (_book.busy || !mounted) {
@@ -3442,7 +3296,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       return;
     }
     final size = MediaQuery.sizeOf(context);
-    _book.autoTurn(dx, pre, Offset(dx < 0 ? size.width * 0.9 : size.width * 0.1, size.height * 0.8), spread: _bookmarkSpreadNow, flatSlide: !_curlOn);
+    _book.autoTurn(dx, pre, Offset(dx < 0 ? size.width * 0.9 : size.width * 0.1, size.height * 0.8), spread: _bookmarkSpreadNow);
   }
 
   /// 본문 + 책처럼 넘기기 막 + (워드·한글) 글 고르기 막
@@ -3670,22 +3524,18 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
         content,
         // 저장된 메모: 넘기는 종이 밑 (넘길 때 함께 넘어가고, 새 쪽 메모는 드러나는 만큼만 보임).
         // 한글·워드 스크롤 보기는 문서가 쪽 위에 직접 그림 (쪽과 함께 스크롤)
-        if (_memoStrokes.isNotEmpty && !_docVertical && !_slideShow && !_isHwpEditMode && !_memoLayoutPending && !_jsSlideHide)
+        if (_memoStrokes.isNotEmpty && !_docVertical && !_slideShow && !_isHwpEditMode && !_memoLayoutPending)
           Positioned.fill(
             child: IgnorePointer(
               child: LayoutBuilder(
                 builder: (context, box) => AnimatedBuilder(
-                  // 확대·이동하면 메모도 함께, 한글·워드 옆으로 밀기는 쪽과 함께 옮김
-                  animation: Listenable.merge([_epubZoomController, _docShownView, _jsSlideDx]),
-                  builder: (context, _) => Transform.translate(
-                    offset: Offset(_jsSlideDx.value, 0),
-                    child: CustomPaint(
-                      size: Size.infinite,
-                      painter: _MemoPainter(
-                        strokes: _memoStrokes,
-                        currentPoints: const [],
-                        map: _memoMap(box.biggest),
-                      ),
+                  animation: Listenable.merge([_epubZoomController, _docShownView]), // 확대·이동하면 메모도 함께
+                  builder: (context, _) => CustomPaint(
+                    size: Size.infinite,
+                    painter: _MemoPainter(
+                      strokes: _memoStrokes,
+                      currentPoints: const [],
+                      map: _memoMap(box.biggest),
                     ),
                   ),
                 ),
@@ -3693,18 +3543,15 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             ),
           ),
         // 북마크한 쪽: 쪽 왼쪽 위에 책갈피 (두 쪽 보기는 왼쪽 쪽에만)
-        if (!_pageModeScroll && _isCurrentPageBookmarked && _epubZoomScale <= 1.03 && !_jsSlideHide)
+        if (!_pageModeScroll && _isCurrentPageBookmarked && _epubZoomScale <= 1.03)
           Positioned.fill(
             child: IgnorePointer(
               child: LayoutBuilder(builder: (context, box) {
                 final Rect page = _ribbonPage(box.biggest);
-                return ValueListenableBuilder<double>(
-                  valueListenable: _jsSlideDx,
-                  builder: (context, dx, _) => Stack(clipBehavior: Clip.none, children: [
-                    // 쪽 테두리 안쪽 (테두리 위로 넘어가지 않게)
-                    Positioned(left: page.left + math.min(18.0, page.width * 0.05) + dx, top: page.top, child: const BookmarkRibbon()),
-                  ]),
-                );
+                return Stack(clipBehavior: Clip.none, children: [
+                  // 쪽 테두리 안쪽 (테두리 위로 넘어가지 않게)
+                  Positioned(left: page.left + math.min(18.0, page.width * 0.05), top: page.top, child: const BookmarkRibbon()),
+                ]);
               }),
             ),
           ),
@@ -3718,7 +3565,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
             // 한 쪽 보기 종이 뒷면: 파일 안 테마를 따름 (라이트 = 흰 종이, 다크 = 검은 종이, 세피아 = 종이 질감)
             backside: _epubBgTheme == 'dark' ? _getBgColor() : (_isPaperTheme ? null : Colors.white),
             textureKey: _epubBodyKey,
-            keepOverlay: _bookSlideOn && !_isTxt,
+            keepOverlay: _curlOn && !_isTxt,
           ),
         ),
         // 워드·한글: 길게 눌러 고른 글 — 바탕·손잡이·[복사 | 모두 선택 | 공유 | 형광펜] 막대
@@ -3808,7 +3655,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       }
       _docPressTimer?.cancel();
       if (_book.tracking) _book.end(cancel: true); // 두 손가락: 넘기기 취소
-      if (_jsTracking) unawaited(_jsSlideRelease(cancel: true));
     }
   }
 
@@ -3866,10 +3712,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _book.end(cancel: cancelled || _swipeMultiTouch);
       return;
     }
-    if (_jsTracking) {
-      unawaited(_jsSlideRelease(cancel: cancelled || _swipeMultiTouch));
-      return;
-    }
     if (cancelled || start == null || startTime == null) return;
     if (_swipeMultiTouch || _swipeHandledByDrag) return;
     if (_epubZoomScale > 1.03 || _hasTextSelection || _docSel.active || _docPressSelecting || WordSelectionLayer.locked) return;
@@ -3891,7 +3733,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _turnBySwipeDirection(d.dx);
       return;
     }
-    if (_slideAnimOn) {
+    if (_curlOn) {
       // 종이처럼 넘기기: EPUB도 책 화면 스스로 넘기지 않고 여기서 말아 넘김
       _turnBySwipeDirection(d.dx);
       return;
@@ -3924,7 +3766,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   void _turnBySwipeDirection(double dx) {
     _hasTextSelection = false;
     setState(() => _activeStrokePoints.clear());
-    if (_slideAnimOn) {
+    if (_curlOn) {
       _curlTurn(dx);
       return;
     }
@@ -4583,7 +4425,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       }).catchError((_) => null);
     }
     _book.dispose();
-    _jsSlideDx.dispose();
     _docPressTimer?.cancel();
     _stopDocCopyAutoScroll();
     _docCopyScrollHideTimer?.cancel();
@@ -5644,7 +5485,7 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                       if (mounted && !_epubDisplayed) setState(() => _epubDisplayed = true);
                       _epubDisplayed = true;
                       _epubController.setSwipeReversed(_isMangaRtlMode);
-                      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_slideAnimOn);
+                      _epubController.setSwipeEnabled(_useSwipeTurn && !_pageModeScroll && !_curlOn);
                       _epubLoadWatchdog?.cancel();
                     },
                     onLoadError: (error) => _handleEpubLoadError(error.message),

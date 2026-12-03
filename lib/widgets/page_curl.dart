@@ -39,7 +39,6 @@ class BookCurlDrag extends ChangeNotifier {
     this.beforeAfterCapture,
     this.liveReady,
     this.reverseFront,
-    this.incomingGuess,
     this.onCommitted,
   }) {
     _anim = AnimationController(vsync: vsync)..addListener(_onTick);
@@ -58,9 +57,6 @@ class BookCurlDrag extends ChangeNotifier {
 
   /// 되돌아오기(한 쪽 보기, 이전 쪽)를 시작할 때 이전 쪽 그림이 이미 있으면 줌 (바로 그려 글이 깜빡이지 않게)
   final ui.Image? Function()? reverseFront;
-
-  /// 옆으로 밀기: 넘어갈 쪽을 전에 찍어 둔 그림이 있으면 줌 (새 쪽이 그려지길 기다리지 않고 바로 밀려 들어오게)
-  final Future<ui.Image?> Function(int dir)? incomingGuess;
 
   /// 다 넘어감: (방향, 떠나온 쪽 그림 — 받은 쪽이 dispose)
   final void Function(int dir, ui.Image left)? onCommitted;
@@ -212,7 +208,6 @@ class BookCurlDrag extends ChangeNotifier {
   bool _swipeLeft = true;
   bool bottom = true;
   bool spread = true;
-  bool flatSlide = false;
   Offset point = Offset.zero;
   Size size = Size.zero;
 
@@ -290,7 +285,7 @@ class BookCurlDrag extends ChangeNotifier {
   }
 
   /// 손가락이 가로로 끌리기 시작함. [pre]: 손가락이 닿을 때 미리 찍어 둔 그림 (넘겨받아 정리까지 맡음)
-  Future<void> begin(Offset globalStart, Offset globalNow, Future<ui.Image?>? pre, {bool spread = true, bool flatSlide = false}) async {
+  Future<void> begin(Offset globalStart, Offset globalNow, Future<ui.Image?>? pre, {bool spread = true}) async {
     if (_phase != _BookPhase.idle) {
       pre?.then((i) => i?.dispose());
       return;
@@ -309,38 +304,28 @@ class BookCurlDrag extends ChangeNotifier {
     _dir = dir;
     _swipeLeft = right;
     // 한 쪽 보기에서 이전 쪽으로 가면: 나갔던 종이가 되돌아오는 모양 (모서리는 손가락이 가는 쪽)
-    // 옆으로 밀기는 되돌아오는 종이 모양이 없음 (이전 쪽도 옆에서 밀려 들어옴)
-    reverse = !spread && dir < 0 && !flatSlide;
+    reverse = !spread && dir < 0;
     fromRight = reverse ? !right : right;
     this.spread = spread;
-    this.flatSlide = flatSlide;
     _startTime = DateTime.now();
     _start = _toLocal(globalStart);
     _finger = _toLocal(globalNow);
-    paper = flatSlide ? BookPaper(Offset.zero & size, fromRight ? 0.0 : size.width) : defaultPaper(spread, fromRight, size);
+    paper = defaultPaper(spread, fromRight, size);
     bottom = _start.dy > paper.page.center.dy;
-    // 실제 종이 자리 (flatSlide는 전체 화면을 그대로 밀어 넘기므로 JS 왕복 생략)
-    final Future<BookPaper?>? paperAsk = flatSlide ? null : paperOf?.call(spread, fromRight, size).catchError((_) => null);
-    // 옆으로 밀기: 들어올 쪽의 그림을 넘기기 전에 미리 찾아 둠 (지나온 쪽·전에 본 쪽)
-    final Future<ui.Image?>? guessAsk = flatSlide ? incomingGuess?.call(dir).catchError((_) => null) : null;
+    // 실제 종이 자리 (빈 여백은 넘어가지 않게). 그림을 찍는 동안 함께 알아봄
+    final Future<BookPaper?>? paperAsk = paperOf?.call(spread, fromRight, size).catchError((_) => null);
 
     ui.Image? img = pre == null ? null : await pre;
-    // 미리 찍은 그림이 빈 화면(아직 그려지기 전)이면 다시 찍음 (flatSlide는 GPU->CPU 픽셀 검사 생략)
-    if (img != null && !flatSlide && await looksBlank(img)) {
+    // 미리 찍은 그림이 빈 화면(아직 그려지기 전)이면 다시 찍음
+    if (img != null && await looksBlank(img)) {
       img.dispose();
       img = null;
     }
-    img ??= flatSlide ? await capture() : await _captureSolid();
+    img ??= await _captureSolid();
     final BookPaper? found = paperAsk == null ? null : await paperAsk;
-    ui.Image? guess = guessAsk == null ? null : await guessAsk;
     if (gen != _gen) {
       img?.dispose();
-      guess?.dispose();
       return;
-    }
-    if (guess != null && (img == null || size.isEmpty || _released == false)) {
-      guess.dispose();
-      guess = null;
     }
     if (found != null && found.page.width > 20 && found.page.height > 20) {
       paper = found;
@@ -361,8 +346,8 @@ class BookCurlDrag extends ChangeNotifier {
       return;
     }
     // 되돌아오기: 들어올 이전 쪽 그림이 있으면 첫 장면부터 함께 (종이만 보였다가 글이 나타나는 깜빡임 없게)
-    if (reverse || guess != null) {
-      final ui.Image? f = guess ?? reverseFront?.call();
+    if (reverse) {
+      final ui.Image? f = reverseFront?.call();
       if (f != null) {
         final old = after.value;
         after.value = f;
@@ -373,7 +358,7 @@ class BookCurlDrag extends ChangeNotifier {
     // 종이 색은 넘기기를 늦추지 않도록 따로 알아내 오는 대로 씀
     // (그림은 실제 화소 크기라 층 좌표의 종이 자리를 그림 좌표로 바꿔서)
     paperTone = null;
-    if (wantPaperTone && !flatSlide) {
+    if (wantPaperTone) {
       final double sx = size.width > 0 ? img.width / size.width : 1, sy = size.height > 0 ? img.height / size.height : 1;
       paperToneOf(img, Rect.fromLTRB(paper.page.left * sx, paper.page.top * sy, paper.page.right * sx, paper.page.bottom * sy)).then((c) {
         if (gen != _gen || c == null) return;
@@ -395,7 +380,7 @@ class BookCurlDrag extends ChangeNotifier {
     if (_released != null && _phase == _BookPhase.waiting) _settle(_released!);
     final bool turned = await _turning!;
     if (gen != _gen) return;
-    if (turned && liveReady != null && !flatSlide) {
+    if (turned && liveReady != null) {
       // 실제 화면 비침: 새 쪽이 다 그려지면 들린 자리로 실제 화면이 보임
       try {
         await liveReady!().timeout(const Duration(milliseconds: 1500));
@@ -404,7 +389,7 @@ class BookCurlDrag extends ChangeNotifier {
       live.value = true;
       if (!(_liveDone?.isCompleted ?? true)) _liveDone!.complete();
       _frontArrived();
-      // 한 쪽 보기는 새 쪽 그림을 찍지 않음 (뒷면은 종이)
+      // 한 쪽 보기는 새 쪽 그림이 필요 없음 (뒷면은 종이). 두 쪽 보기만 넘어가는 장 뒷면에 쓸 그림을 찍음
       if (!spread) {
         if (!(_afterReady?.isCompleted ?? true)) _afterReady!.complete();
         return;
@@ -412,13 +397,11 @@ class BookCurlDrag extends ChangeNotifier {
     }
     if (!(_liveDone?.isCompleted ?? true)) _liveDone!.complete();
     if (turned) {
-      // 넘긴 뒤 새 쪽 그림: 들린 자리와(두 쪽 보기는) 넘어가는 장 뒷면, 옆으로 밀기는 밀려 들어오는 쪽에 씀.
-      // 새 쪽이 다 그려지길 기다린 뒤 찍고, 빈 화면(검정·흰색)이 찍히면 버리고 다시 찍음
-      // (옆으로 밀기는 실제 화면을 옮기지 않음: 문서 화면을 움직이면 안드로이드가 잠깐 하얗게 비우고 버벅임)
-      if (liveReady == null || flatSlide) {
+      // 넘긴 뒤 새 쪽 그림: 들린 자리와(두 쪽 보기는) 넘어가는 장 뒷면에 씀.
+      // 새 쪽이 다 그려지길 기다린 뒤 찍고, 빈 화면(검정·흰색)이 찍히면 버리고 다시 찍음 (아직 없으면 종이색으로 보임)
+      if (liveReady == null) {
         try {
-          final Future<void> ready = flatSlide && liveReady != null ? liveReady!() : (beforeAfterCapture?.call() ?? Future<void>.value());
-          await ready.timeout(const Duration(milliseconds: 1500));
+          await (beforeAfterCapture?.call() ?? Future<void>.value()).timeout(const Duration(milliseconds: 1500));
         } catch (_) {}
       }
       if (gen != _gen || image == null) return;
@@ -514,8 +497,8 @@ class BookCurlDrag extends ChangeNotifier {
   }
 
   /// 손가락 없이 한 번에 넘김 (끌기가 시작되지 않은 빠른 밀기)
-  void autoTurn(double dx, Future<ui.Image?>? pre, Offset globalStart, {bool spread = true, bool flatSlide = false}) {
-    begin(globalStart, globalStart + Offset(dx.sign * 20, 0), pre, spread: spread, flatSlide: flatSlide); // 첫 기다림 전까지는 바로 실행됨
+  void autoTurn(double dx, Future<ui.Image?>? pre, Offset globalStart, {bool spread = true}) {
+    begin(globalStart, globalStart + Offset(dx.sign * 20, 0), pre, spread: spread); // 첫 기다림 전까지는 바로 실행됨
     if (tracking && image == null) _released = true;
   }
 
@@ -528,11 +511,10 @@ class BookCurlDrag extends ChangeNotifier {
       await (wait ?? Future<void>.value()).timeout(const Duration(milliseconds: 1200), onTimeout: () {});
       if (gen != _gen) return;
     }
-    // 넘기는데 새 쪽이 아직 그려지지 않았으면 다 그려질 때까지 잠깐 기다렸다가 움직임
-    // (빈 흰 종이가 먼저 보였다가 글이 나타나는 깜빡임 없게)
-    // (두 쪽 보기는 넘어가는 장 뒷면도 새 쪽이라 그 그림까지, 한 쪽 책넘김은 실제 화면이 비칠 때까지)
-    if (commit && !reverse && after.value == null && (flatSlide || spread || !live.value)) {
-      final Future<void>? wait = (liveReady != null && !flatSlide && !spread) ? _liveDone?.future : _afterReady?.future;
+    // 넘기는데 새 쪽이 아직 그려지지 않았으면 다 그려질 때까지 잠깐 기다렸다가 움직임 (빈 흰 종이가 먼저 보이는 깜빡임 없게)
+    // (두 쪽 보기는 넘어가는 장 뒷면도 새 쪽이라 그 그림까지, 한 쪽은 실제 화면이 비칠 때까지)
+    if (commit && !reverse && after.value == null && (spread || !live.value)) {
+      final Future<void>? wait = (liveReady != null && !spread) ? _liveDone?.future : _afterReady?.future;
       await (wait ?? Future<void>.value()).timeout(const Duration(milliseconds: 700), onTimeout: () {});
       if (gen != _gen) return;
     }
@@ -541,7 +523,7 @@ class BookCurlDrag extends ChangeNotifier {
     final Offset done = reverse ? corner : _target, undo = reverse ? _target : corner;
     _to = commit ? done : undo;
     final double dist = (_to.dx - _from.dx).abs() / math.max(1.0, (corner.dx - _target.dx).abs());
-    _anim.duration = Duration(milliseconds: flatSlide ? (130 + 180 * dist).round() : (160 + 380 * dist).round()); // '애니메이션 끄기'와 상관없이 움직임
+    _anim.duration = Duration(milliseconds: (160 + 380 * dist).round()); // '애니메이션 끄기'와 상관없이 움직임
     _anim.value = 0;
     await _anim.animateTo(1, curve: Curves.easeOutCubic);
     if (gen != _gen) return;
@@ -549,7 +531,7 @@ class BookCurlDrag extends ChangeNotifier {
     if (gen != _gen) return;
     if (commit && turned && (waitForPage?.call() ?? false)) {
       // 실제 화면 비침이면 새 쪽이 다 그려졌는지만, 아니면 새 쪽 그림을 찍을 때까지 기다림
-      final Future<void>? wait = liveReady != null && !flatSlide ? _liveDone?.future : _afterReady?.future;
+      final Future<void>? wait = liveReady != null ? _liveDone?.future : _afterReady?.future;
       await (wait ?? Future<void>.value()).timeout(const Duration(milliseconds: 1200), onTimeout: () {});
       if (gen != _gen) return;
     }
@@ -671,7 +653,7 @@ class BookCurlLayer extends StatelessWidget {
           }
           return CustomPaint(
             size: Size.infinite,
-            painter: BookCurlPainter(image: img, after: drag.after.value, point: drag.point, fromRight: drag.fromRight, bottom: drag.bottom, back: back, spread: drag.spread, ground: texture, paper: drag.paper, reverse: drag.reverse, backside: backsideFromPaper ? (drag.paperTone ?? Colors.white) : backside, groundRect: groundRect, live: drag.live.value, flatSlide: drag.flatSlide, slideProgress: drag._progressOf(drag.point.dx)),
+            painter: BookCurlPainter(image: img, after: drag.after.value, point: drag.point, fromRight: drag.fromRight, bottom: drag.bottom, back: back, spread: drag.spread, ground: texture, paper: drag.paper, reverse: drag.reverse, backside: backsideFromPaper ? (drag.paperTone ?? Colors.white) : backside, groundRect: groundRect, live: drag.live.value),
           );
         },
       ),
@@ -682,9 +664,7 @@ class BookCurlLayer extends StatelessWidget {
 /// 책 넘김 그림: [point]는 들려 올라간 모서리가 지금 있는 곳
 /// 접힌 선은 원래 모서리와 [point]를 잇는 선의 수직이등분선. 그 바깥 부분이 뒤집혀 넘어감
 class BookCurlPainter extends CustomPainter {
-  BookCurlPainter({required this.image, required this.after, required this.point, required this.fromRight, required this.bottom, required this.back, this.spread = true, this.ground, this.paper, this.reverse = false, this.backside, this.groundRect, this.live = false, this.flatSlide = false, this.slideProgress = 0.0});
-  final bool flatSlide;
-  final double slideProgress;
+  BookCurlPainter({required this.image, required this.after, required this.point, required this.fromRight, required this.bottom, required this.back, this.spread = true, this.ground, this.paper, this.reverse = false, this.backside, this.groundRect, this.live = false});
 
   /// 넘겨 둔 실제 화면이 다 그려짐: 넘긴 뒤 보일 자리는 칠하지 않고 비워 실제 화면이 보이게
   final bool live;
@@ -766,28 +746,6 @@ class BookCurlPainter extends CustomPainter {
     final double dpr = ui.PlatformDispatcher.instance.views.isEmpty ? 1.0 : ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
     final Paint crisp = Paint()..filterQuality = FilterQuality.none;
     Paint flat(ui.Image im) => (im.width - size.width * dpr).abs() < 2.5 ? crisp : paint;
-    // PDF처럼 옆으로 밀어 넘기기: 지금 화면 그림이 밀려 나가고, 넘긴 뒤 찍은 새 화면 그림이 옆에서 밀려 들어옴
-    // (화면 전체를 덮어 그림. 실제 화면은 다 넘어간 뒤 덮개를 걷으면 그대로 보임)
-    if (flatSlide) {
-      final double p = slideProgress.clamp(0.0, 1.0);
-      final double dx = fromRight ? (-p * w) : (p * w);
-      final Rect incoming = fromRight ? Rect.fromLTRB(dx + w, 0, w, h) : Rect.fromLTRB(0, 0, dx, h);
-      if (!incoming.isEmpty) {
-        final ui.Image? a = after;
-        canvas.save();
-        canvas.clipRect(incoming);
-        _ground(canvas, incoming);
-        if (a != null) canvas.drawImageRect(a, srcOf(a), dstOf(a).shift(Offset(fromRight ? dx + w : dx - w, 0)), flat(a));
-        canvas.restore();
-      }
-      canvas.save();
-      canvas.clipRect(Rect.fromLTRB(math.max(0.0, dx), 0, math.min(w, dx + w), h));
-      _ground(canvas, full);
-      canvas.drawImageRect(image, srcOf(image), dstOf(image).shift(Offset(dx, 0)), flat(image));
-      canvas.restore();
-      return;
-    }
-
     final Rect page = pp.page;
     // 넘어가는 종이(앞면)와 그 밑에서 드러나는 쪽
     final ui.Image? front = reverse ? after : image;
@@ -943,5 +901,5 @@ class BookCurlPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant BookCurlPainter old) =>
-      old.point != point || old.image != image || old.after != after || old.fromRight != fromRight || old.bottom != bottom || old.back != back || old.spread != spread || old.ground != ground || old.paper?.page != paper?.page || old.paper?.spine != paper?.spine || old.reverse != reverse || old.backside != backside || old.groundRect != groundRect || old.live != live || old.flatSlide != flatSlide || old.slideProgress != slideProgress;
+      old.point != point || old.image != image || old.after != after || old.fromRight != fromRight || old.bottom != bottom || old.back != back || old.spread != spread || old.ground != ground || old.paper?.page != paper?.page || old.paper?.spine != paper?.spine || old.reverse != reverse || old.backside != backside || old.groundRect != groundRect || old.live != live;
 }

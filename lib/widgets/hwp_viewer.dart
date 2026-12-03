@@ -28,19 +28,6 @@ class HwpReaderController {
   Future<void> toProgress(double progress) async =>
       _invoke?.call('progress', [progress]);
 
-  /// 한글·워드 옆으로 밀어 넘기기: 넘어갈 쪽을 옆에 두고 시작 (넘길 쪽이 없거나 지금 할 수 없으면 false)
-  Future<bool> slideBegin(int dir, bool fromRight) async => (await _query?.call('slideBegin', [dir, fromRight])) == true;
-
-  /// 손가락을 따라 옮긴 거리 (화면 px). 손가락이 움직일 때마다 불러도 됨 (밀린 것은 가장 마지막 값만 보냄)
-  void slideMove(double dx) => _slideMove?.call(dx);
-  void Function(double dx)? _slideMove;
-
-  /// 손을 뗌: 넘기거나(commit) 되돌아감. 다 끝나면 넘겼는지 돌려줌
-  Future<bool> slideEnd(bool commit, int ms) async => (await _query?.call('slideEnd', [commit, ms])) == true;
-
-  /// 손가락 없이 한 번에 옆으로 밀어 넘김
-  Future<bool> slideAuto(int dir, bool fromRight, int ms) async => (await _query?.call('slideAuto', [dir, fromRight, ms])) == true;
-
   /// Excel navigation operates on the live worksheet, not document pages.
   Future<void> selectSheet(int index) async => _invoke?.call('selectSheet', [index]);
 
@@ -288,9 +275,6 @@ class HwpViewer extends StatefulWidget {
 
   /// 한글·워드: 여백 줄이기
   final bool trimMargins;
-
-  /// 한글·워드: 옆으로 밀어 넘기기 (다음·이전 쪽을 옆에 미리 그려 둠)
-  final bool slideTurn;
   final bool rtl;
   final ValueChanged<int> onLoaded;
   final void Function(int page, int pageCount, String position, double progress)
@@ -325,7 +309,6 @@ class HwpViewer extends StatefulWidget {
     required this.theme,
     required this.spread,
     this.trimMargins = true,
-    this.slideTurn = false,
     required this.rtl,
     required this.onLoaded,
     required this.onLocation,
@@ -403,8 +386,6 @@ class _HwpViewerState extends State<HwpViewer> {
     'spread': widget.spread,
     // 한글·워드: 여백 줄이기 (쪽 여백을 잘라 내고 본문을 크게)
     if (_isWord || _isHwp) 'trimMargins': widget.trimMargins,
-    // 한글·워드 옆으로 밀어 넘기기: 다음·이전 쪽을 옆에 미리 그려 둠
-    if (_isWord || _isHwp) 'slideTurn': widget.slideTurn,
     'rtl': widget.rtl,
     'position': widget.initialPosition,
     'progress': widget.initialProgress,
@@ -428,7 +409,6 @@ class _HwpViewerState extends State<HwpViewer> {
     super.initState();
     widget.controller._invoke = _navigate;
     widget.controller._query = _ask;
-    widget.controller._slideMove = _slideMoveFast;
     widget.controller._setScrollLocked = _applyScrollLock;
     _armTimeout();
   }
@@ -472,29 +452,6 @@ class _HwpViewerState extends State<HwpViewer> {
       if (result?.error != null) throw StateError(result!.error!);
     } catch (error) {
       _reportError(error);
-    }
-  }
-
-  // 옆으로 밀기: 손가락이 움직일 때마다 문서 화면에 거리를 보냄. 앞의 것이 아직 처리 중이면 가장 마지막 값만 이어서 보냄
-  bool _slideMoveSending = false;
-  double? _slideMovePending;
-  Future<void> _slideMoveFast(double dx) async {
-    if (_disposed || _failed || _web == null || !_loaded) return;
-    if (_slideMoveSending) {
-      _slideMovePending = dx;
-      return;
-    }
-    _slideMoveSending = true;
-    try {
-      double? next = dx;
-      while (next != null && !_disposed && _web != null) {
-        _slideMovePending = null;
-        await _web!.evaluateJavascript(source: 'window.$_jsObject&&window.$_jsObject.slideMove(${next.toStringAsFixed(1)})');
-        next = _slideMovePending;
-      }
-    } catch (_) {
-    } finally {
-      _slideMoveSending = false;
     }
   }
 
@@ -693,7 +650,6 @@ class _HwpViewerState extends State<HwpViewer> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller._invoke = null;
       oldWidget.controller._query = null;
-      oldWidget.controller._slideMove = null;
       oldWidget.controller._setScrollLocked = null;
       widget.controller._invoke = _navigate;
       widget.controller._query = _ask;
@@ -703,7 +659,6 @@ class _HwpViewerState extends State<HwpViewer> {
         (oldWidget.theme != widget.theme ||
             oldWidget.spread != widget.spread ||
             oldWidget.trimMargins != widget.trimMargins ||
-            oldWidget.slideTurn != widget.slideTurn ||
             oldWidget.rtl != widget.rtl ||
             oldWidget.vertical != widget.vertical)) {
       unawaited(_invoke('configure', [_options]));
@@ -739,7 +694,6 @@ class _HwpViewerState extends State<HwpViewer> {
     _timeout?.cancel();
     widget.controller._invoke = null;
     widget.controller._query = null;
-    widget.controller._slideMove = null;
     widget.controller._setScrollLocked = null;
     unawaited(_closeFile());
     // The platform view owns its controller and releases the WASM heap on close.
