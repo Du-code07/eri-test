@@ -279,6 +279,7 @@ function applyPageBreaks(parsed) {
   }
 }
 async function preparePages(html, current) {
+  slideGen++; slideDropAll();
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   sanitize(parsed);
   // 편집 저장용: 원본 문단 순서(word/document.xml의 <w:p> 순서)를 쪽 나눔 전에 새겨 둠 (나뉜 문단 조각도 같은 번호를 물려받음)
@@ -411,6 +412,10 @@ function trimImages() {
   for (const m of vMounted.values()) {
     for (const img of m.frame.querySelectorAll('img[src]')) liveUrls.add(img.src);
   }
+  // 옆에 미리 그려 둔 쪽(옆으로 밀어 넘기기)의 그림도 쓰는 중
+  for (const p of [...slidePeers.values(), slideCover]) {
+    if (p) for (const img of p.el.querySelectorAll('img[src]')) liveUrls.add(img.src);
+  }
   for (const [path, item] of imageCache) {
     if (imageCacheBytes <= IMAGE_CACHE_BYTES && imageCache.size <= 80) break;
     if (activeImagePaths.has(path) || liveUrls.has(item.url)) continue;
@@ -514,6 +519,31 @@ function preparePageSource(source, entry, index) {
       }
     }
 }
+/** 한 쪽 자리(section.page)에 쪽 글을 담음 */
+function pageFrame(index, entry, source) {
+  const frame = document.createElement('section');
+  frame.className = 'page'; frame.dataset.page = String(index);
+  frame.dataset.width = String(entry.width); frame.dataset.height = String(entry.height);
+  if (entry.box) frame.dataset.box = JSON.stringify(entry.box);
+  frame.setAttribute('aria-label', `${index + 1} / ${pages.length}`);
+  preparePageSource(source, entry, index);
+  frame.appendChild(source);
+  return frame;
+}
+// FReader: 두 쪽 보기에서 마지막 쪽이 홀로 남으면 책처럼 왼쪽에 두고 오른쪽은 비워 둠
+function addSpreadSpacer(box) {
+  if (!options.spread || box.childElementCount !== 1) return;
+  const only = box.firstElementChild, spacer = document.createElement('div');
+  spacer.className = 'page-spacer'; spacer.dataset.width = only.dataset.width; spacer.dataset.height = only.dataset.height;
+  if (only.dataset.box) spacer.dataset.box = only.dataset.box;
+  Object.assign(spacer.style, { flex: 'none', visibility: 'hidden' });
+  box.appendChild(spacer);
+}
+/** 쪽 안에서 실제로 보이는 그림인지 (쪽 칸 밖으로 잘린 그림은 불러오지 않음) */
+function imgShown(img) {
+  const clip = (img.closest('.freader-content') || img.closest('.page')).getBoundingClientRect();
+  return [...img.getClientRects()].some(r => r.width > 0 && r.height > 0 && r.right > clip.left + .1 && r.left < clip.right - .1 && r.bottom > clip.top + .1 && r.top < clip.bottom - .1);
+}
 async function render() {
   if (zoomView) zoomClear(); // 다른 쪽으로 바뀌면 확대 끝 (밑그림도 버림)
   if (!pages.length || disposed) return;
@@ -530,30 +560,15 @@ async function render() {
   }
   const fragment = document.createDocumentFragment(), used = new Set();
   for (let index = page; index < Math.min(pages.length, page + (options.spread ? 2 : 1)); index++) {
-    const entry = pages[index], frame = document.createElement('section');
-    frame.className = 'page'; frame.dataset.page = String(index);
-    frame.dataset.width = String(entry.width); frame.dataset.height = String(entry.height);
-    if (entry.box) frame.dataset.box = JSON.stringify(entry.box);
-    frame.setAttribute('aria-label', `${index + 1} / ${pages.length}`);
+    const entry = pages[index];
     const source = used.has(entry.source) ? entry.source.cloneNode(true) : entry.source; used.add(entry.source);
-    preparePageSource(source, entry, index);
-    frame.appendChild(source); fragment.appendChild(frame);
+    fragment.appendChild(pageFrame(index, entry, source));
   }
-  // FReader: 두 쪽 보기에서 마지막 쪽이 홀로 남으면 책처럼 왼쪽에 두고 오른쪽은 비워 둠
-  if (options.spread && fragment.childElementCount === 1) {
-    const only = fragment.firstElementChild, spacer = document.createElement('div');
-    spacer.className = 'page-spacer'; spacer.dataset.width = only.dataset.width; spacer.dataset.height = only.dataset.height;
-    if (only.dataset.box) spacer.dataset.box = only.dataset.box;
-    Object.assign(spacer.style, { flex: 'none', visibility: 'hidden' });
-    fragment.appendChild(spacer);
-  }
+  addSpreadSpacer(fragment);
   host.replaceChildren(fragment); fitPages();
   renderNoteAreas();
   applySearchHighlights();
-  const visible = [...host.querySelectorAll('img[data-resource]')].filter(img => {
-    const clip = (img.closest('.freader-content') || img.closest('.page')).getBoundingClientRect();
-    return [...img.getClientRects()].some(r => r.width > 0 && r.height > 0 && r.right > clip.left + .1 && r.left < clip.right - .1 && r.bottom > clip.top + .1 && r.top < clip.bottom - .1);
-  });
+  const visible = [...host.querySelectorAll('img[data-resource]')].filter(imgShown);
   activeImagePaths = new Set(visible.map(img => img.dataset.resource));
   trimImages();
   // FReader: 글자는 바로 보이게 하고(쪽 위치도 바로 알림), 사진은 이어서 채운다.
@@ -562,10 +577,7 @@ async function render() {
 }
 /** 고친 뒤(되돌리기 포함): 보이는 그림의 주소를 지금 쓸 수 있는 주소로 다시 채움 */
 async function loadFrameImagesFresh(frame) {
-  const imgs = [...frame.querySelectorAll('img[data-resource]')].filter(img => {
-    const clip = (img.closest('.freader-content') || img.closest('.page')).getBoundingClientRect();
-    return [...img.getClientRects()].some(r => r.width > 0 && r.height > 0 && r.right > clip.left + .1 && r.left < clip.right - .1 && r.bottom > clip.top + .1 && r.top < clip.bottom - .1);
-  });
+  const imgs = [...frame.querySelectorAll('img[data-resource]')].filter(imgShown);
   for (const img of imgs) {
     if (disposed || !frame.isConnected) return;
     try { const item = await imageFor(img.dataset.resource); if (img.getAttribute('src') !== item.url) img.src = item.url; } catch (_) {}
@@ -593,6 +605,7 @@ async function loadVisibleImages(serial, visible) {
   if (disposed || serial !== renderSerial) return;
   emit('pageReady', { page, position: `${options.format === 'doc' ? 'doc' : 'docx'}:${page}` });
   prefetchNearby(serial);
+  slidePrebuild();
 }
 // FReader: 지금 쪽을 다 그린 뒤 다음 쪽(두 쪽 보기면 두 쪽)과 이전 쪽의 그림을 미리 준비해 둔다.
 // 그림 변환(벡터 그림 등)은 오래 걸리므로 넘기는 순간 빈 칸으로 보이지 않게 한다.
@@ -695,14 +708,15 @@ function trimBox(frame) {
   const y0 = b.y * (1 - TRIM_KEEP_Y), y1 = H - Math.max(0, H - b.y - b.h) * (1 - TRIM_KEEP_Y);
   return { x: x0, y: y0, w: Math.max(16, x1 - x0), h: Math.max(16, y1 - y0) };
 }
-function fitPages() {
-  const frames = [...host.children]; if (!frames.length) return;
+function fitPages(box = host) {
+  const frames = [...box.children]; if (!frames.length) return;
+  const zv = box === host ? zoomView : null; // 확대는 실제 화면에만
   const boxes = frames.map(trimBox);
   const trimming = boxes.some((b, i) => b.w < Number(frames[i].dataset.width) - 0.5 || b.h < Number(frames[i].dataset.height) - 0.5);
   const pad = trimming ? 0.96 : 1; // 잘라 낸 쪽은 화면 끝에 딱 붙지 않게 살짝 띄움
   // 확대해 다시 그릴 때: 확대 전 화면 크기로 자리를 정한 뒤 모든 크기에 배율(Z)을 곱함 (CSS zoom을 쓰지 않아 기기 브라우저 버전에 따라 달라지지 않음)
-  const Z = zoomView ? zoomDrawn : 1;
-  const availW = (zoomView ? zoomBase[0] : host.clientWidth) - (8 / 3) * (frames.length - 1), availH = zoomView ? zoomBase[1] : host.clientHeight;
+  const Z = zv ? zoomDrawn : 1;
+  const availW = (zv ? zoomBase[0] : box.clientWidth) - (8 / 3) * (frames.length - 1), availH = zv ? zoomBase[1] : box.clientHeight;
   const totalWidth = boxes.reduce((sum, b) => sum + b.w, 0);
   const height = Math.max(...boxes.map(b => b.h));
   const scale = Math.max(0.01, Math.min(availW * pad / totalWidth, availH * pad / height));
@@ -731,6 +745,7 @@ function applyBackdrop() {
 }
 function configure(next = {}) {
   const oldSpread = options.spread, oldTrim = options.trimMargins; options = { ...options, ...next };
+  slideGen++; slideDropAll();
   document.body.dataset.theme = ['white', 'sepia', 'dark'].includes(options.theme) ? options.theme : 'white';
   applyBackdrop();
   host.classList.toggle('rtl', !!options.rtl);
@@ -745,6 +760,7 @@ function configure(next = {}) {
 }
 async function display(position) {
   if (!pages.length) return;
+  if (!slideDisplaying) slideRemoveCover();
   const saved = /^(?:docx|doc):(\d+)$/.exec(String(position));
   page = clampPage(saved ? Number(saved[1]) : Number(position));
   if (vertical) { vGoto(page); reportLocation(); return; }
@@ -753,6 +769,166 @@ async function display(position) {
 function next() { if (vertical) return vScrollBy(1); return display(page + (options.spread ? 2 : 1)); }
 function previous() { if (vertical) return vScrollBy(-1); return display(page - (options.spread ? 2 : 1)); }
 function progress(value) { return display(Math.round(Math.max(0, Math.min(1, Number(value))) * (pages.length - 1))); }
+// ── FReader: 옆으로 밀어 넘기기 (한 쪽·두 쪽) ──
+// 넘어갈 쪽을 화면 옆에 미리 그려 두고(.pages-peer), 손가락을 따라 지금 쪽과 함께 옮김.
+// 문서 화면 안에서 직접 옮기므로 화면을 찍어 둘 필요가 없고, 새 쪽이 그려지길 기다리며 멈추지 않음
+const slidePeers = new Map(); // 방향(+1 다음, -1 이전) → { el, start, key, ... }
+let slideNow = null; // 손가락으로 옮기는 중인 넘김 { dir, fromRight, peer, w, dx, ending }
+let slideCover = null; // 넘긴 뒤 아래 화면이 새 쪽을 다 그릴 때까지 덮어 두는 쪽
+let slideGen = 0, slidePrebuildTimer = 0, slideDisplaying = false;
+function slideKey() { return `${slideGen}|${options.spread ? 1 : 0}|${options.trimMargins === false ? 0 : 1}|${options.rtl ? 1 : 0}|${host.clientWidth}x${host.clientHeight}`; }
+function slideTargetStart(dir) {
+  const span = options.spread ? 2 : 1;
+  let t = page + dir * span;
+  if (options.spread && t % 2) t -= 1;
+  return t >= 0 && t < slideCount() ? t : -1;
+}
+function slideCanUse() { return !vertical && !zoomView && !disposed && docReady && slideEditOff() && slideCount() > 0; }
+function slideDropPeer(dir) {
+  const p = slidePeers.get(dir); if (!p) return;
+  slidePeers.delete(dir); p.el.remove(); slideReleasePeer(p);
+}
+function slideDropAll() {
+  clearTimeout(slidePrebuildTimer);
+  for (const d of [...slidePeers.keys()]) slideDropPeer(d);
+  slideRemoveCover();
+}
+function slideRemoveCover() {
+  const c = slideCover; if (!c) return;
+  slideCover = null; c.el.remove(); slideReleasePeer(c);
+}
+function slideHide(el) { el.style.visibility = 'hidden'; el.style.transform = 'translate3d(-300vw,0,0)'; el.style.transition = ''; el.style.willChange = ''; }
+/** 넘어갈 쪽을 옆에 그려 둠 (이미 있으면 그대로 씀) */
+function slidePeer(dir) {
+  if (!slideCanUse()) return null;
+  const start = slideTargetStart(dir); if (start < 0) return null;
+  const key = slideKey(), have = slidePeers.get(dir);
+  if (have && have.start === start && have.key === key) return have;
+  slideDropPeer(dir);
+  const el = document.createElement('div');
+  el.className = 'pages-peer' + (options.rtl ? ' rtl' : '');
+  slideHide(el);
+  let p;
+  try { p = { el, start, key, ...slideFill(el, start) }; } catch (_) { return null; }
+  if (!el.childElementCount) return null;
+  document.body.appendChild(el);
+  fitPages(el);
+  slidePeers.set(dir, p);
+  slideAfterBuild(p);
+  return p;
+}
+/** 지금 쪽을 다 그린 뒤 다음·이전 쪽을 옆에 미리 그려 둠 (넘기기 시작할 때 바로 보이게) */
+function slidePrebuild() {
+  clearTimeout(slidePrebuildTimer);
+  if (!options.slideTurn || !slideCanUse()) return;
+  slidePrebuildTimer = setTimeout(() => {
+    if (slideNow || !options.slideTurn || !slideCanUse()) return;
+    slidePeer(1);
+    slidePrebuildTimer = setTimeout(() => { if (!slideNow && options.slideTurn && slideCanUse()) slidePeer(-1); }, 60);
+  }, 80);
+}
+function slideApply(dx) {
+  const s = slideNow; if (!s) return;
+  dx = s.fromRight ? Math.max(-s.w, Math.min(0, dx)) : Math.max(0, Math.min(s.w, dx));
+  s.dx = dx;
+  host.style.transform = `translate3d(${dx}px,0,0)`;
+  s.peer.el.style.transform = `translate3d(${dx + (s.fromRight ? s.w : -s.w)}px,0,0)`;
+}
+/** 넘기기 시작 (dir: 1 다음, -1 이전 / fromRight: 새 쪽이 오른쪽에서 들어옴). 넘길 쪽이 없으면 false */
+function slideBegin(dir, fromRight) {
+  dir = Number(dir) < 0 ? -1 : 1;
+  if (slideNow) return false;
+  slideRemoveCover();
+  const peer = slidePeer(dir); if (!peer) return false;
+  const w = host.clientWidth || window.innerWidth;
+  slideNow = { dir, fromRight: !!fromRight, peer, w, dx: 0, ending: false };
+  for (const el of [host, peer.el]) { el.style.transition = 'none'; el.style.willChange = 'transform'; }
+  peer.el.style.visibility = 'visible';
+  slideApply(0);
+  return true;
+}
+function slideMove(dx) { if (slideNow && !slideNow.ending) slideApply(Number(dx) || 0); }
+/** 손을 뗐을 때: 넘기거나(commit) 제자리로 돌아감. 다 끝나면(새 쪽 위치를 알린 뒤) 넘겼는지 돌려줌 */
+async function slideEnd(commit, ms) {
+  const s = slideNow; if (!s || s.ending) return false;
+  s.ending = true; commit = !!commit;
+  ms = Math.max(0, Math.min(1000, Number(ms) || 0));
+  const to = commit ? (s.fromRight ? -s.w : s.w) : 0;
+  const left = Math.abs(to - s.dx);
+  if (ms > 0 && left > 0.5) {
+    // 남은 거리에 맞춰 시간을 줄임 (조금만 남았으면 짧게)
+    const t = Math.round(Math.max(90, ms * Math.min(1, left / s.w + 0.25)));
+    const ease = `transform ${t}ms cubic-bezier(0.22, 0.61, 0.36, 1)`;
+    host.style.transition = ease; s.peer.el.style.transition = ease;
+    void host.offsetWidth;
+    slideApply(to);
+    await new Promise(resolve => {
+      let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
+      s.peer.el.addEventListener('transitionend', fin, { once: true });
+      setTimeout(fin, t + 60);
+    });
+  } else slideApply(to);
+  host.style.transition = ''; host.style.willChange = '';
+  s.peer.el.style.transition = '';
+  if (!commit) {
+    host.style.transform = '';
+    slideHide(s.peer.el);
+    slideNow = null;
+    return false;
+  }
+  // 넘김: 옮겨 둔 새 쪽이 화면을 덮은 채로 아래 실제 화면을 새 쪽으로 다시 그린 뒤 걷어 냄 (깜빡임 없게)
+  const peer = s.peer;
+  slidePeers.delete(s.dir);
+  peer.el.style.zIndex = '3';
+  peer.el.style.transform = 'translate3d(0,0,0)';
+  peer.el.style.willChange = '';
+  host.style.transform = '';
+  slideCover = peer;
+  slideNow = null;
+  for (const d of [...slidePeers.keys()]) slideDropPeer(d);
+  slideDisplaying = true;
+  try { await display(peer.start); } catch (_) {} finally { slideDisplaying = false; }
+  void (async () => {
+    await slideCovered();
+    if (slideCover === peer) slideRemoveCover();
+  })();
+  return true;
+}
+/** 손가락 없이 한 번에 넘김 (누르기·음량 버튼·빠른 밀기) */
+async function slideAuto(dir, fromRight, ms) {
+  if (!slideBegin(dir, fromRight)) return false;
+  return slideEnd(true, ms);
+}
+function slideFrames(n) { return new Promise(resolve => { const step = () => (--n <= 0 ? resolve() : requestAnimationFrame(step)); requestAnimationFrame(step); }); }
+// 워드: 넘어갈 쪽 글은 스크롤 보기와 같은 가벼운 복사본(그 쪽에 걸친 글만)으로 그림
+function slideCount() { return pages.length; }
+function slideEditOff() { return !docxEditMode; }
+function slideFill(el, start) {
+  for (let index = start; index < Math.min(pages.length, start + (options.spread ? 2 : 1)); index++) {
+    el.appendChild(pageFrame(index, pages[index], vMakeClone(pages[index], index)));
+  }
+  addSpreadSpacer(el);
+  return {};
+}
+function slideReleasePeer() {}
+function slideAfterBuild(p) {
+  const imgs = [...p.el.querySelectorAll('img[data-resource]')].filter(imgShown);
+  void (async () => {
+    for (const img of imgs) {
+      if (disposed || !p.el.isConnected) return;
+      try { const item = await imageFor(img.dataset.resource); if (!p.el.isConnected) return; img.loading = 'eager'; img.src = item.url; }
+      catch (error) { if (p.el.isConnected) missingImage(img, error); }
+    }
+  })();
+}
+// 넘긴 뒤 아래 실제 화면의 보이는 그림이 다 채워질 때까지 덮어 둠 (오래 걸리면 그냥 걷음)
+async function slideCovered() {
+  const t0 = performance.now();
+  await slideFrames(2);
+  const imgs = [...host.querySelectorAll('img[data-resource]')].filter(imgShown);
+  while (performance.now() - t0 < 800 && imgs.some(img => !(img.getAttribute('src') && img.complete))) await slideFrames(1);
+  await slideFrames(1);
+}
 function highlightSelection() {
   const selection = window.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return;
@@ -771,6 +947,7 @@ function markRects(rects) {
   }
 }
 function destroy() {
+  slideDropAll(); slideNow = null;
   disposed = true; generation++; clearInterval(bridgeTimer); resizeObserver.disconnect();
   worker.terminate(); requests.forEach(resolve => resolve({ type: 'closed' })); requests.clear();
   if (incoming) incoming.fill(0); incoming = null; received = 0;
@@ -782,6 +959,8 @@ const resizeObserver = new ResizeObserver(() => {
   if (typeof docxEditMode !== 'undefined' && docxEditMode && lastHostW > 0 && Math.abs(w - lastHostW) < 2) return;
   lastHostW = w;
   fitPages();
+  slideGen++;
+  if (!slideNow) { slideDropAll(); slidePrebuild(); }
 });
 resizeObserver.observe(host);
 // ── FReader: 스크롤 보기 — 쪽을 그대로 세로로 늘어놓고 쪽 사이를 살짝 띄움 (보이는 쪽 근처만 그림) ──
@@ -872,6 +1051,7 @@ const vResize = new ResizeObserver(() => {
   vLayout(true);
 });
 function setVertical(on) {
+  slideDropAll();
   on = !!on;
   if (on === vertical) return;
   if (on) {
@@ -2830,6 +3010,7 @@ function docxScheduleReflow() {
 
 function docxRecountPages() {
   if (!pages.length) return;
+  slideGen++; slideDropAll();
   const sources = [];
   for (const e of pages) if (!sources.includes(e.source)) sources.push(e.source);
   const result = [];
@@ -3016,6 +3197,7 @@ function setKeyboardInset(px) {
 }
 
 function setEditMode(enabled) {
+  slideDropAll();
   docxEditMode = Boolean(enabled);
   document.body.classList.toggle('eri-docx-edit', docxEditMode);
   if (docxEditMode) {
@@ -3367,7 +3549,7 @@ function exportEditedBytes() {
   return { ok: true, dirty: edits.length > 0, kind: 'docx_edits', edits };
 }
 
-window.freaderDocx = { setView, resetScrollZoom: vResetZoom, setScrollMarks, setCopyMarks, setScrollMemos, setScrollMemo, visibleSlots: vVisibleSlots, mostVisiblePage: vMostVisible, highlightBoxes: withoutZoom(highlightBoxes), beginDocument, appendChunk, openDocument, configure, display, next, previous, progress, highlightSelection: withoutZoom(highlightSelection), destroy, setVertical, scrollToRatio: vScrollToRatio, scrollByPx: (dy) => { if (!vhost) return false; vhost.scrollTop = Math.max(0, Math.min(vhost.scrollHeight - vhost.clientHeight, vhost.scrollTop + (Number(dy) || 0))); vUpdate(); vReportMetrics(); return true; }, setEditMode, editApplyFormat, editUndo, editRedo, cancelEditSession, setKeyboardInset, exportEditedBytes,
+window.freaderDocx = { slideBegin, slideMove, slideEnd, slideAuto, setView, resetScrollZoom: vResetZoom, setScrollMarks, setCopyMarks, setScrollMemos, setScrollMemo, visibleSlots: vVisibleSlots, mostVisiblePage: vMostVisible, highlightBoxes: withoutZoom(highlightBoxes), beginDocument, appendChunk, openDocument, configure, display, next, previous, progress, highlightSelection: withoutZoom(highlightSelection), destroy, setVertical, scrollToRatio: vScrollToRatio, scrollByPx: (dy) => { if (!vhost) return false; vhost.scrollTop = Math.max(0, Math.min(vhost.scrollHeight - vhost.clientHeight, vhost.scrollTop + (Number(dy) || 0))); vUpdate(); vReportMetrics(); return true; }, setEditMode, editApplyFormat, editUndo, editRedo, cancelEditSession, setKeyboardInset, exportEditedBytes,
   search, showSearchResult, clearSearch, headingCandidates, pageText, visibleTextBoxes: withoutZoom(visibleTextBoxes), pageRect: withoutZoom(pageRect), pageSizes,
   getState: () => ({ ready, page, count: pages.length, received, spread: options.spread, awaitingPassword, unavailableImages, imageCacheBytes, cachedImages: imageCache.size, visibleImages: activeImagePaths.size, maxBytes: MAX_BYTES, format: detectedFormat }) };
 window.addEventListener('pagehide', destroy, { once: true });
