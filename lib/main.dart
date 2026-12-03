@@ -2552,23 +2552,6 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     return map[n];
   }
 
-  /// [그룹] 단추 하나 (예전 [전체] 단추와 같은 크기·아이콘): 누르면 아이콘이 펼쳐지며 바로 아래로 그룹 목록
-  /// 지금 고른 그룹의 아이콘과 이름 (전체도 아이콘 + '전체', 즐겨찾기도)
-  (Widget, String) _currentGroupLook() {
-    final cs = Theme.of(context).colorScheme;
-    final String label = _favoritesOnly ? _tr('즐겨찾기', 'Favorites', '收藏', 'お気に入り') : _localizeGroupName(_selectedGroup);
-    final String? ext = _favoritesOnly || _selectedGroup == '전체' ? null : _groupFormatExt(_selectedGroup);
-    final Widget icon = _favoritesOnly
-        ? const FavoritesIcon(size: 18)
-        : _selectedGroup == '전체'
-            ? const FolderDocsIcon(size: 20)
-            // 그룹 목록에 보이는 아이콘 그대로 (같은 크기·같은 선 색)
-            : ext == null
-                ? GroupFolderIcon(size: 20, color: cs.onSurfaceVariant)
-                : FileTypeIcon(ext: ext, size: 20);
-    return (icon, label);
-  }
-
   bool _railPinTouching = false;
   double _railHeight = 520;
 
@@ -2748,13 +2731,18 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
           ),
         ),
       );
-      final Widget middle = ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-        child: ReorderableListView.builder(
-          buildDefaultDragHandles: false,
-          padding: EdgeInsets.zero,
-          itemCount: pins.length,
-          footer: addPin,
+      final Widget middle = Column(
+        mainAxisSize: MainAxisSize.max,
+        children: [
+          if (pins.isNotEmpty)
+            Flexible(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                child: ReorderableListView.builder(
+                  shrinkWrap: true,
+                  buildDefaultDragHandles: false,
+                  padding: EdgeInsets.zero,
+                  itemCount: pins.length,
           onReorderStart: (_) => HapticFeedback.selectionClick(),
           // ignore: deprecated_member_use
           onReorder: (oldIndex, newIndex) {
@@ -2814,7 +2802,11 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
               ),
             );
           },
-        ),
+                ),
+              ),
+            ),
+          addPin,
+        ],
       );
       // 아래: 검색·휴지통·설정은 아이콘만
       final bottom = [
@@ -2900,11 +2892,11 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     final List<String> groups = _groups.where((g) => g != '전체').toList();
     await showViewerDialog<void>(
       context,
-      (ctx) => Center(
-        child: viewerPanel(
+      (ctx) {
+        final Widget panel = viewerPanel(
           ctx,
           color: Theme.of(ctx).colorScheme.surfaceContainerLow,
-          elevation: 6,
+          elevation: 0,
           width: math.min(440, MediaQuery.sizeOf(ctx).width - 40),
           child: StatefulBuilder(
         builder: (ctx, setPanel) {
@@ -2960,8 +2952,9 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
           );
         },
           ),
-        ),
-      ),
+        );
+        return ViewerSheetScope.of(ctx) ? panel : Center(child: panel);
+      },
     );
   }
 
@@ -4676,32 +4669,158 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                     children: [
                       FadeTransition(
                         opacity: ReverseAnimation(_searchCurve),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_tr('내 서재', 'My Library', '我的书架', 'マイライブラリ'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                            // 다른 그룹·즐겨찾기를 보고 있으면: 내 서재 | [아이콘] 그룹 이름
-                            if (_favoritesOnly || _selectedGroup != '전체') ...[
-                              Container(
-                                width: 1.6,
-                                height: 22,
-                                margin: const EdgeInsets.symmetric(horizontal: 14),
-                                color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                        child: Builder(builder: (context) {
+                          final cs = Theme.of(context).colorScheme;
+                          final List<String> pins = StorageService.railGroups.where((g) => _groups.contains(g) && g != '전체').toList();
+                          final bool pinnedNow = !_favoritesOnly && pins.contains(_selectedGroup);
+                          // 와이드 메인 화면과 동일: 꺼내 두지 않은 그룹·즐겨찾기를 보고 있으면 '내 서재' 자리에 그 그룹 이름을 표시
+                          final String primaryLabel = _favoritesOnly
+                              ? _tr('즐겨찾기', 'Favorites', '收藏', 'お気に入り')
+                              : (pinnedNow || !_groups.contains(_selectedGroup)
+                                  ? _tr('내 서재', 'My Library', '我的书架', 'マイライブラリ')
+                                  : _localizeGroupName(_selectedGroup));
+                          final Widget addPinBtn = Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: _showRailGroupPicker,
+                              child: SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Center(child: Icon(Icons.add, size: 22, color: cs.onSurfaceVariant)),
                               ),
-                              Builder(builder: (context) {
-                                final (icon, label) = _currentGroupLook();
-                                return Row(mainAxisSize: MainAxisSize.min, children: [
-                                  SizedBox(width: 24, height: 24, child: Center(child: icon)),
-                                  const SizedBox(width: 8),
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-                                    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                          );
+                          return SizedBox(
+                            height: 40,
+                            child: Row(
+                              children: [
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (pinnedNow || _favoritesOnly) {
+                                      setState(() {
+                                        _favoritesOnly = false;
+                                        _selectedGroup = '전체';
+                                      });
+                                    }
+                                  },
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
+                                    child: Text(
+                                      primaryLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: pinnedNow ? cs.onSurfaceVariant : cs.onSurface,
+                                      ),
+                                    ),
                                   ),
-                                ]);
-                              }),
-                            ],
-                          ],
-                        ),
+                                ),
+                                Container(
+                                  width: 1.5,
+                                  height: 20,
+                                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                                  color: cs.onSurfaceVariant.withValues(alpha: 0.45),
+                                ),
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      if (pins.isNotEmpty)
+                                        Flexible(
+                                          child: ScrollConfiguration(
+                                            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                                            child: ReorderableListView.builder(
+                                              scrollDirection: Axis.horizontal,
+                                              shrinkWrap: true,
+                                              buildDefaultDragHandles: false,
+                                              padding: EdgeInsets.zero,
+                                              itemCount: pins.length,
+                                              onReorderStart: (_) => HapticFeedback.selectionClick(),
+                                              onReorder: (oldIndex, newIndex) {
+                                                if (newIndex > oldIndex) newIndex -= 1;
+                                                if (newIndex == oldIndex) return;
+                                                final List<String> next = List<String>.of(pins);
+                                                next.insert(newIndex, next.removeAt(oldIndex));
+                                                StorageService.setRailGroups([...next, ...StorageService.railGroups.where((g) => !next.contains(g))]);
+                                                setState(() {});
+                                              },
+                                              proxyDecorator: (child, index, animation) => Material(
+                                                type: MaterialType.transparency,
+                                                child: AnimatedBuilder(
+                                                  animation: animation,
+                                                  builder: (_, ch) => Material(
+                                                    color: cs.surfaceContainerHigh,
+                                                    elevation: 3 * animation.value,
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    child: ch!,
+                                                  ),
+                                                  child: child,
+                                                ),
+                                              ),
+                                              itemBuilder: (context, i) {
+                                                final String g = pins[i];
+                                                final bool sel = !_favoritesOnly && _selectedGroup == g;
+                                                return ReorderableDelayedDragStartListener(
+                                                  key: ValueKey('compact_pin:$g'),
+                                                  index: i,
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.only(right: 6),
+                                                    child: Center(
+                                                      child: Material(
+                                                        color: sel ? AppColors.of(context).withValues(alpha: 0.22) : Colors.transparent,
+                                                        borderRadius: BorderRadius.circular(12),
+                                                        clipBehavior: Clip.antiAlias,
+                                                        child: InkWell(
+                                                          onTap: () {
+                                                            _closeSearch();
+                                                            setState(() {
+                                                              _favoritesOnly = false;
+                                                              _selectedGroup = g;
+                                                            });
+                                                          },
+                                                          child: Padding(
+                                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                                            child: Row(
+                                                              mainAxisSize: MainAxisSize.min,
+                                                              children: [
+                                                                _groupLeading(g, 18),
+                                                                const SizedBox(width: 5),
+                                                                ConstrainedBox(
+                                                                  constraints: const BoxConstraints(maxWidth: 88),
+                                                                  child: Text(
+                                                                    _localizeGroupName(g),
+                                                                    maxLines: 1,
+                                                                    overflow: TextOverflow.ellipsis,
+                                                                    style: TextStyle(
+                                                                      fontSize: 13.5,
+                                                                      fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                                                                      color: sel ? cs.onSurface : cs.onSurfaceVariant,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ),
+                                      addPinBtn,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
                       ),
                       _buildSearchArea(),
                     ],

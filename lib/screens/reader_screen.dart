@@ -131,7 +131,7 @@ class _MemoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final _MemoMap m = (map != null && map!.valid) ? map! : _MemoMap.rect(Offset.zero & size);
     paintMemoStrokes(canvas, strokes, toLocal: m.toLocal, unit: m.unit);
-    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, scale: activeScale);
+    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, scale: activeScale, pageUnit: m.unit);
   }
 
   @override
@@ -1687,7 +1687,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       dyList: [for (final p in finishMemoPoints(pts)) (p.dy - r.top) / r.height],
       colorValue: st.color.toARGB32(),
       // 굵기는 쪽 너비에 대한 비율 (확대해 쓰면 그만큼 가늘게 저장 → 넘겨 보기와 같은 굵기)
-      strokeWidth: st.width * _hwpController.scrollZoom / r.width,
+      strokeWidth: st.widthForPage(r.width, zoom: _hwpController.scrollZoom) * _hwpController.scrollZoom / r.width,
       kind: st.tool,
     );
     final before = _scrollMemos[slot.key] ?? const <MemoStroke>[];
@@ -5778,7 +5778,7 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                           final _MemoMap map = _memoMapInLayer(Size(drawWidth, drawHeight));
                           final st = MemoTools.s;
                           final double zoom = _epubZoomController.value.getMaxScaleOnAxis();
-                          final double widthPx = st.width * zoom; // 굵기 (화면 점)
+                          final double widthPx = st.widthForPage(map.unit, zoom: zoom) * zoom; // 굵기 (화면 점)
                           final fracs = [for (final p in finishMemoPoints(_activeStrokePoints)) map.toFrac(p)];
                           final stroke = MemoStroke(
                             dxList: [for (final f in fracs) f.dx],

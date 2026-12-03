@@ -599,6 +599,7 @@ class I18nExtra {
     'Restore all files in Trash?': ['Restaurer tous les fichiers de la corbeille ?', 'Восстановить все файлы из корзины?', '¿Restaurar todos los archivos de la papelera?'],
     'Unified 2-page slide transition across all supported files and fixed page-turn stuttering': ['Transition de glissement 2 pages unifiée sur tous les fichiers compatibles et saccades corrigées', 'Единый плавный 2-страничный слайд для всех поддерживаемых файлов и устранение подтормаживаний', 'Transición de deslizamiento de 2 páginas unificada en todos los archivos compatibles y corrección de tirones'],
     'Refined Compact/Wide group lists, Trash restore dialogs, card-style background color picker and default tool layout': ['Listes de groupes Compact/Large, confirmation de restauration de la corbeille, sélecteur de couleur en cartes et disposition par défaut affinés', 'Обновлены списки групп Компакт/Широкий, подтверждение восстановления из корзины, выбор цвета фона и раскладка инструментов', 'Listas de grupos Compacto/Ancho, diálogo de restauración de papelera, selector de color en tarjetas y diseño de herramientas mejorados'],
+    'Auto Thickness': ['Épaisseur automatique', 'Автотолщина', 'Grosor automático'],
   };
 
   /// 바뀌는 값(\$n 등)이 들어 있는 문구: [영어, 프랑스어, 러시아어, 스페인어]

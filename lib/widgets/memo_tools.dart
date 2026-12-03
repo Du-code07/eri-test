@@ -392,10 +392,12 @@ class MemoToolSettings {
   double hlWidth = 16.0;
   int hlOpacity = 45; // %
   bool hlStraight = false;
+  bool hlAutoWidth = false;
 
   Color tapeColor = kMemoTapeColors.first;
   double tapeWidth = 22.0;
   bool tapeStraight = false;
+  bool tapeAutoWidth = false;
 
   /// 테이프 숨기기: 테이프는 테두리만 남고 안쪽은 비쳐 보임
   bool tapeHidden = false;
@@ -423,6 +425,22 @@ class MemoToolSettings {
 
   bool get straight => switch (tool) { 'hl' => hlStraight, 'tape' => tapeStraight, _ => penStraight };
 
+  bool get autoWidth => switch (tool) { 'hl' => hlAutoWidth, 'tape' => tapeAutoWidth, _ => false };
+
+  /// 자동 선 굵기: 페이지 너비([pageWidthPx])와 확대 배율([zoom])에 맞춰 형광펜·스티커 굵기를 자동 조절
+  double widthForPage(double pageWidthPx, {double zoom = 1.0}) {
+    if (pageWidthPx > 0) {
+      final double zScale = math.pow(zoom.clamp(1.0, 4.0), 0.45).toDouble();
+      if (tool == 'hl' && hlAutoWidth) {
+        return (pageWidthPx * 0.030 / zScale).clamp(6.0, 36.0);
+      }
+      if (tool == 'tape' && tapeAutoWidth) {
+        return (pageWidthPx * 0.038 / zScale).clamp(8.0, 44.0);
+      }
+    }
+    return width;
+  }
+
   /// 도구별 설정 기본값으로 초기화
   void resetTool(String kind) {
     switch (kind) {
@@ -431,10 +449,12 @@ class MemoToolSettings {
         hlWidth = 16.0;
         hlOpacity = 45;
         hlStraight = false;
+        hlAutoWidth = false;
       case 'tape':
         tapeColor = kMemoTapeColors.first;
         tapeWidth = 22.0;
         tapeStraight = false;
+        tapeAutoWidth = false;
         tapeHidden = false;
       default:
         penColor = kMemoPenColors.first;
@@ -445,8 +465,8 @@ class MemoToolSettings {
 
   /// 도구별 설정이 기본값인지 여부
   bool isToolDefault(String kind) => switch (kind) {
-        'hl' => hlColor.toARGB32() == kMemoHighlighterColors.first.toARGB32() && (hlWidth - 16.0).abs() < 0.01 && hlOpacity == 45 && !hlStraight,
-        'tape' => tapeColor.toARGB32() == kMemoTapeColors.first.toARGB32() && (tapeWidth - 22.0).abs() < 0.01 && !tapeStraight && !tapeHidden,
+        'hl' => hlColor.toARGB32() == kMemoHighlighterColors.first.toARGB32() && (hlWidth - 16.0).abs() < 0.01 && hlOpacity == 45 && !hlStraight && !hlAutoWidth,
+        'tape' => tapeColor.toARGB32() == kMemoTapeColors.first.toARGB32() && (tapeWidth - 22.0).abs() < 0.01 && !tapeStraight && !tapeAutoWidth && !tapeHidden,
         _ => penColor.toARGB32() == kMemoPenColors.first.toARGB32() && (penWidth - 2.0).abs() < 0.01 && !penStraight,
       };
 
@@ -475,9 +495,11 @@ class MemoToolSettings {
         'hw': hlWidth,
         'ho': hlOpacity,
         'hs': hlStraight,
+        'ha': hlAutoWidth,
         'tc': tapeColor.toARGB32(),
         'tw': tapeWidth,
         'ts': tapeStraight,
+        'ta': tapeAutoWidth,
         'th': tapeHidden,
         'ah': allHidden,
         'et': eraserType,
@@ -497,9 +519,11 @@ class MemoToolSettings {
     hlWidth = n('hw', hlWidth).clamp(4.0, 40.0).toDouble();
     hlOpacity = n('ho', hlOpacity.toDouble()).round().clamp(10, 100);
     hlStraight = v('hs', false);
+    hlAutoWidth = v('ha', false);
     tapeColor = Color(v('tc', tapeColor.toARGB32()));
     tapeWidth = n('tw', tapeWidth).clamp(6.0, 48.0).toDouble();
     tapeStraight = v('ts', false);
+    tapeAutoWidth = v('ta', false);
     tapeHidden = v('th', false);
     allHidden = v('ah', false);
     final String e = v('et', 'area');
@@ -688,9 +712,10 @@ void paintMemoStrokes(Canvas canvas, List<MemoStroke> strokes, {required Offset 
 }
 
 /// 지금 긋고 있는 획 (지금 도구의 모양으로, 확대한 만큼 [scale]배 굵게)
-void paintMemoActive(Canvas canvas, List<Offset> pts, {double scale = 1}) {
+void paintMemoActive(Canvas canvas, List<Offset> pts, {double scale = 1, double? pageUnit}) {
   final st = MemoTools.s;
-  paintMemoLine(canvas, pts, kind: st.tool, color: st.color, width: st.width * scale);
+  final double baseW = (pageUnit != null && st.autoWidth) ? st.widthForPage(pageUnit, zoom: scale) : st.width;
+  paintMemoLine(canvas, pts, kind: st.tool, color: st.color, width: baseW * scale);
 }
 
 /// 직선 자동 보정: 거의 곧은 획은 두 점짜리 직선으로 (가로·세로에 가까우면 딱 맞춤)
@@ -1025,16 +1050,22 @@ class _MemoToolPanelState extends State<_MemoToolPanel> {
                 child: CustomPaint(painter: _ToolPreviewPainter(kind: widget.kind, color: MemoTools.s.colorOf(widget.kind), width: _width, hidden: _s.tapeHidden)),
               ),
               const SizedBox(height: 16),
-              _slider(
-                label: tr('선 굵기', 'Thickness', '线条粗细', '線の太さ'),
-                value: _width,
-                min: min,
-                max: max,
-                divisions: ((max - min) / step).round(),
-                shown: _num(_width),
-                onChanged: _setWidth,
-                onMinus: () => _setWidth(_width - step),
-                onPlus: () => _setWidth(_width + step),
+              Opacity(
+                opacity: (widget.kind == 'hl' && _s.hlAutoWidth) || (widget.kind == 'tape' && _s.tapeAutoWidth) ? 0.45 : 1.0,
+                child: IgnorePointer(
+                  ignoring: (widget.kind == 'hl' && _s.hlAutoWidth) || (widget.kind == 'tape' && _s.tapeAutoWidth),
+                  child: _slider(
+                    label: tr('선 굵기', 'Thickness', '线条粗细', '線の太さ'),
+                    value: _width,
+                    min: min,
+                    max: max,
+                    divisions: ((max - min) / step).round(),
+                    shown: _num(_width),
+                    onChanged: _setWidth,
+                    onMinus: () => _setWidth(_width - step),
+                    onPlus: () => _setWidth(_width + step),
+                  ),
+                ),
               ),
               // 형광펜: 투명도 (선 굵기 밑)
               if (_hl) ...[
@@ -1053,6 +1084,18 @@ class _MemoToolPanelState extends State<_MemoToolPanel> {
                 ),
               ],
               const SizedBox(height: 8),
+              if (widget.kind == 'hl' || widget.kind == 'tape')
+                _toggle(
+                  tr('자동 선 굵기 조절', 'Auto Thickness', '自动调节粗细', '線の太さを自動調節'),
+                  widget.kind == 'hl' ? _s.hlAutoWidth : _s.tapeAutoWidth,
+                  (v) {
+                    if (widget.kind == 'hl') {
+                      _s.hlAutoWidth = v;
+                    } else {
+                      _s.tapeAutoWidth = v;
+                    }
+                  },
+                ),
               _toggle(
                 tr('직선 자동 보정', 'Auto-Straighten Lines', '自动拉直线条', '直線を自動補正'),
                 switch (widget.kind) { 'hl' => _s.hlStraight, 'tape' => _s.tapeStraight, _ => _s.penStraight },

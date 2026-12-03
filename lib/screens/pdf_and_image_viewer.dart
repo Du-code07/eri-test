@@ -152,7 +152,7 @@ class _MemoCanvasPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     paintMemoStrokes(canvas, strokes, toLocal: (x, y) => Offset(x * size.width, y * size.height), unit: size.width);
-    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints);
+    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, pageUnit: size.width);
   }
 
   @override
@@ -2081,7 +2081,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
               for (final p in finishMemoPoints(_activeStrokePoints))
                 Offset((p.dx / drawWidth).clamp(0.0, 1.0), (p.dy / drawHeight).clamp(0.0, 1.0)),
             ];
-            final double width = st.width / drawWidth; // 쪽 너비에 대한 비율 (확대·화면 회전에도 쪽과 같이)
+            final double width = st.widthForPage(drawWidth, zoom: _currentZoomScale) / drawWidth; // 쪽 너비에 대한 비율 (확대·화면 회전에도 쪽과 같이)
             final stroke = MemoStroke(
               dxList: [for (final f in frac) f.dx],
               dyList: [for (final f in frac) f.dy],
