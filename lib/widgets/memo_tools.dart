@@ -430,12 +430,12 @@ class MemoToolSettings {
   /// 자동 선 굵기: 페이지 너비([pageWidthPx])와 확대 배율([zoom])에 맞춰 형광펜·스티커 굵기를 자동 조절
   double widthForPage(double pageWidthPx, {double zoom = 1.0}) {
     if (pageWidthPx > 0) {
-      final double zScale = math.pow(zoom.clamp(1.0, 4.0), 0.45).toDouble();
+      final double z = zoom.clamp(0.6, 4.0).toDouble();
       if (tool == 'hl' && hlAutoWidth) {
-        return (pageWidthPx * 0.030 / zScale).clamp(6.0, 36.0);
+        return (pageWidthPx * 0.019 / z).clamp(5.0, 26.0);
       }
       if (tool == 'tape' && tapeAutoWidth) {
-        return (pageWidthPx * 0.038 / zScale).clamp(8.0, 44.0);
+        return (pageWidthPx * 0.025 / z).clamp(7.0, 34.0);
       }
     }
     return width;
@@ -712,9 +712,9 @@ void paintMemoStrokes(Canvas canvas, List<MemoStroke> strokes, {required Offset 
 }
 
 /// 지금 긋고 있는 획 (지금 도구의 모양으로, 확대한 만큼 [scale]배 굵게)
-void paintMemoActive(Canvas canvas, List<Offset> pts, {double scale = 1, double? pageUnit}) {
+void paintMemoActive(Canvas canvas, List<Offset> pts, {double scale = 1, double? pageUnit, double? zoom}) {
   final st = MemoTools.s;
-  final double baseW = (pageUnit != null && st.autoWidth) ? st.widthForPage(pageUnit, zoom: scale) : st.width;
+  final double baseW = (pageUnit != null && st.autoWidth) ? st.widthForPage(pageUnit, zoom: zoom ?? scale) : st.width;
   paintMemoLine(canvas, pts, kind: st.tool, color: st.color, width: baseW * scale);
 }
 

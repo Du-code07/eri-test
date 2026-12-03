@@ -5812,6 +5812,7 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                           currentPoints: _activeStrokePoints,
                           // 확대한 만큼 굵게 (쪽 기준 굵기)
                           activeScale: _docVertical ? _hwpController.scrollZoom : _epubZoomController.value.getMaxScaleOnAxis(),
+                          map: _docVertical ? null : _memoMapInLayer(Size(drawWidth, drawHeight)),
                         ),
                       ),
                     );

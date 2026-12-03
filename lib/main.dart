@@ -4674,11 +4674,13 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                           final List<String> pins = StorageService.railGroups.where((g) => _groups.contains(g) && g != '전체').toList();
                           final bool pinnedNow = !_favoritesOnly && pins.contains(_selectedGroup);
                           // 와이드 메인 화면과 동일: 꺼내 두지 않은 그룹·즐겨찾기를 보고 있으면 '내 서재' 자리에 그 그룹 이름을 표시
+                          final String topGroup = (pinnedNow || !_groups.contains(_selectedGroup)) ? '전체' : _selectedGroup;
                           final String primaryLabel = _favoritesOnly
                               ? _tr('즐겨찾기', 'Favorites', '收藏', 'お気に入り')
-                              : (pinnedNow || !_groups.contains(_selectedGroup)
-                                  ? _tr('내 서재', 'My Library', '我的书架', 'マイライブラリ')
-                                  : _localizeGroupName(_selectedGroup));
+                              : _localizeGroupName(topGroup);
+                          final Widget? primaryIcon = _favoritesOnly
+                              ? const FavoritesIcon(size: 18)
+                              : (topGroup == '전체' ? null : _groupLeading(topGroup, 20));
                           final Widget addPinBtn = Material(
                             color: Colors.transparent,
                             borderRadius: BorderRadius.circular(12),
@@ -4707,15 +4709,26 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
                                     }
                                   },
                                   child: ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.38),
-                                    child: Text(
-                                      primaryLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: pinnedNow ? cs.onSurfaceVariant : cs.onSurface,
-                                      ),
+                                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.40),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (primaryIcon != null) ...[
+                                          SizedBox(width: 22, height: 22, child: Center(child: primaryIcon)),
+                                          const SizedBox(width: 6),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            primaryLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              color: pinnedNow ? cs.onSurfaceVariant : cs.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),

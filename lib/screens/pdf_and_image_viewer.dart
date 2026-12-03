@@ -146,18 +146,20 @@ class _MemoCanvasPainter extends CustomPainter {
   final List<MemoStroke> strokes;
   final List<Offset> currentPoints;
   final int memoRev;
+  final double zoomScale;
 
-  _MemoCanvasPainter({required this.strokes, required this.currentPoints, required this.memoRev});
+  _MemoCanvasPainter({required this.strokes, required this.currentPoints, required this.memoRev, this.zoomScale = 1.0});
 
   @override
   void paint(Canvas canvas, Size size) {
     paintMemoStrokes(canvas, strokes, toLocal: (x, y) => Offset(x * size.width, y * size.height), unit: size.width);
-    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, pageUnit: size.width);
+    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, pageUnit: size.width, zoom: zoomScale);
   }
 
   @override
   bool shouldRepaint(covariant _MemoCanvasPainter oldDelegate) =>
       oldDelegate.memoRev != memoRev ||
+      oldDelegate.zoomScale != zoomScale ||
       oldDelegate.strokes != strokes ||
       oldDelegate.strokes.length != strokes.length ||
       oldDelegate.currentPoints.isNotEmpty ||
@@ -2112,6 +2114,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
               strokes: strokes,
               currentPoints: pageIndex == _activeDrawingPageIndex ? _activeStrokePoints : const [],
               memoRev: MemoTools.changed.value,
+              zoomScale: _currentZoomScale,
             ),
           ),
         ),
