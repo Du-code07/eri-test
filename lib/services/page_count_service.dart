@@ -26,6 +26,7 @@ class PageCountService {
     _queue = _queue.then((_) async {
       String? label;
       try {
+        await DocThumbnailService.waitUntilViewerClosed();
         if (await StorageService.getPageLabel(path) == null) {
           final int? n = await count(path);
           if (n != null && n > 0 && await StorageService.getPageLabel(path) == null) {

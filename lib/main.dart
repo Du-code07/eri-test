@@ -1900,7 +1900,8 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
       'xlsx': ['xlsx', 'xlsm', 'xls'],
       'cbz': ['cbz'],
     };
-    final exts = extsOf[ext] ?? [ext];
+    final bool scanAll = ext == '*';
+    final exts = scanAll ? extsOf.values.expand((e) => e).toList() : (extsOf[ext] ?? [ext]);
     // 찾을 곳: 사용자가 등록한 폴더 (없으면 먼저 하나 고르게 함) — 저장소 전체 접근 권한 없이
     final folders = await ScanFolders.ensure(context, _tr);
     if (folders.isEmpty || !mounted) return;
@@ -1930,15 +1931,17 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
         if (name.isEmpty || name.contains('/') || !seen.add(name)) continue;
         final have = library[name];
         if (have != null) {
-          if (await StorageService.getBookGroup(have.path) != group) inLibrary.add(have);
+          if (!scanAll && await StorageService.getBookGroup(have.path) != group) inLibrary.add(have);
         } else {
           newFiles.add(f);
         }
       }
-      for (final f in _allBooks) {
-        final name = f.path.split('/').last;
-        final e = name.contains('.') ? name.split('.').last.toLowerCase() : '';
-        if (exts.contains(e) && seen.add(name) && await StorageService.getBookGroup(f.path) != group) inLibrary.add(f);
+      if (!scanAll) {
+        for (final f in _allBooks) {
+          final name = f.path.split('/').last;
+          final e = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+          if (exts.contains(e) && seen.add(name) && await StorageService.getBookGroup(f.path) != group) inLibrary.add(f);
+        }
       }
       if (!mounted) return;
       if (newFiles.isEmpty && inLibrary.isEmpty) {
@@ -2525,10 +2528,10 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
           title: Text(_tr('파일 탐색', 'Find Files', '查找文件', 'ファイル検索')),
           content: Text(_groupScanBusy
               ? _tr('지금 파일을 찾고 있어요\n다 찾은 뒤에 다시 쓸 수 있어요', 'Already searching for files\nYou can use it again when it finishes', '正在查找文件\n查找完成后可再次使用', 'いまファイルを探しています\n終わったらまた使えます')
-              : _tr('그룹 이름이 파일 형식(예: PDF, EPUB, HWP)인 그룹에서 쓸 수 있어요\n그 형식의 파일을 기기에서 찾아 그룹에 넣어요',
-                  'Available in groups named after a file type (e.g. PDF, EPUB, HWP)\nIt finds files of that type on the device and adds them to the group',
-                  '可在以文件格式命名的分组（如 PDF、EPUB、HWP）中使用\n会在设备中查找该格式的文件并加入分组',
-                  'グループ名がファイル形式(例: PDF、EPUB、HWP)のグループで使えます\nその形式のファイルを端末から探してグループに入れます')),
+              : _tr('내 서재 또는 파일 형식 이름(예: PDF, EPUB, HWP)의 그룹에서 쓸 수 있어요\n기기에서 파일을 찾아 내 서재(미분류)나 해당 그룹에 넣어요',
+                  'Available in My Library or groups named after a file type (e.g. PDF, EPUB, HWP)\nIt finds matching files on the device and adds them automatically',
+                  '可在我的书架或以文件格式命名的分组（如 PDF、EPUB、HWP）中使用\n会在设备中查找对应文件并自动添加',
+                  'マイライブラリまたはファイル形式名(例: PDF、EPUB、HWP)のグループで使えます\n端末からファイルを探して自動で追加します')),
           actions: [TextButton(onPressed: () => Navigator.pop(dctx), child: Text(_tr('확인', 'OK', '确定', 'OK')))],
         ),
       );
@@ -3075,9 +3078,14 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
 
   /// 기본 스타일 [+]: 밑에서 위로 파일 추가 창 (위 줄: 파일 탐색·파일 추가·스캔 / 아래 줄: PDF 합치기·이미지 합치기)
   Future<void> _showAddSheet() async {
-    // 파일 탐색: 그룹 이름이 파일 형식 이름일 때만 (기기에서 그 형식 파일을 찾아 이 그룹에 넣음)
-    final String? scanExt = _favoritesOnly || _selectedGroup == '전체' ? null : _groupFormatExt(_selectedGroup);
-    final VoidCallback? scan = scanExt == null || _groupScanBusy ? null : () => _scanFilesIntoGroup(_selectedGroup, scanExt);
+    // 파일 탐색: 내 서재에서는 지원하는 모든 형식을 찾아 '미분류'로 추가, 형식 그룹에서는 해당 형식만 찾아 그 그룹에 넣음
+    final bool scanAll = !_favoritesOnly && _selectedGroup == '전체';
+    final String? scanExt = _favoritesOnly || scanAll ? null : _groupFormatExt(_selectedGroup);
+    final VoidCallback? scan = _groupScanBusy
+        ? null
+        : (scanAll
+            ? () => _scanFilesIntoGroup('미분류', '*')
+            : (scanExt == null ? null : () => _scanFilesIntoGroup(_selectedGroup, scanExt)));
     // 컴팩트: 밑에서 위로 / 와이드: 화면 가운데에서 커지며 (왼쪽 막대의 [+]는 열린 동안 ×)
     final bool wide = StorageService.simpleStyle;
     Widget content(BuildContext ctx) {

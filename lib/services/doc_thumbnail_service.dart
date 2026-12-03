@@ -10,6 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'docx_layout_hints.dart';
 import 'user_fonts.dart';
+import '../widgets/app_colors.dart';
 
 /// 한글(HWP·HWPX)·워드(DOCX·DOC) 서재 표지(첫 페이지) 만들기.
 ///
@@ -131,12 +132,34 @@ class DocThumbnailService {
   /// 문서 엔진이 연 파일의 전체 쪽 수 (표지를 그리며 함께 알게 된 것)
   static final Map<String, int> _pageCounts = {};
 
+  /// 파일 열람 화면이 열려 있는 동안(ComfortTint.viewers > 0) 백그라운드 페이지 수·표지 작업을 일시 정지하고,
+  /// 서재로 돌아오면 자동으로 이어서 처리한다 (파일 추가 직후 바로 열람할 때 WebView 렌더러 경합·버벅임 방지)
+  static Future<void> waitUntilViewerClosed() async {
+    while (ComfortTint.viewers.value > 0) {
+      final c = Completer<void>();
+      void onChange() {
+        if (ComfortTint.viewers.value == 0 && !c.isCompleted) c.complete();
+      }
+      ComfortTint.viewers.addListener(onChange);
+      if (ComfortTint.viewers.value == 0 && !c.isCompleted) c.complete();
+      await c.future;
+      ComfortTint.viewers.removeListener(onChange);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+
   /// 무거운 문서 엔진은 한 번에 하나씩만 돌린다
   static Future<bool> _enqueueRender(String path, String? outPath) {
     final done = Completer<bool>();
     _queue = _queue.then((_) async {
       try {
-        done.complete(await _renderFirstPage(path, outPath));
+        while (true) {
+          await waitUntilViewerClosed();
+          final bool? ok = await _renderFirstPage(path, outPath);
+          if (ok == null) continue; // 열람 시작에 의해 중단됨 → 닫히면 자동 재개
+          done.complete(ok);
+          return;
+        }
       } catch (_) {
         if (!done.isCompleted) done.complete(false);
       }
@@ -157,7 +180,8 @@ class DocThumbnailService {
   static const _maxBytes = 64 * 1024 * 1024; // 표지용으로는 너무 큰 문서는 건너뜀
 
   /// [outPath]가 없으면 표지는 찍지 않고 전체 쪽 수만 셈
-  static Future<bool> _renderFirstPage(String path, String? outPath) async {
+  static Future<bool?> _renderFirstPage(String path, String? outPath) async {
+    if (ComfortTint.viewers.value > 0) return null;
     final lower = path.toLowerCase();
     final bool isDocx = lower.endsWith('.docx');
     final bool isDoc = lower.endsWith('.doc');
@@ -191,7 +215,7 @@ class DocThumbnailService {
       if (isDocx) 'docxLayout': docxLayout,
     };
 
-    final result = Completer<bool>();
+    final result = Completer<bool?>();
     InAppWebViewController? web;
     bool started = false;
 
@@ -336,16 +360,27 @@ class DocThumbnailService {
       },
     );
 
+    void onViewerOpen() {
+      if (ComfortTint.viewers.value > 0 && !result.isCompleted) {
+        fallbackCapture?.cancel();
+        result.complete(null);
+      }
+    }
+    ComfortTint.viewers.addListener(onViewerOpen);
     try {
+      if (ComfortTint.viewers.value > 0) return null;
       await headless.run();
+      if (ComfortTint.viewers.value > 0) return null;
       // 안드로이드: 숨김 WebView는 그리기를 멈출 수 있어, 투명·화면 밖 상태로 '보이게' 둔다
       try {
         await _native.invokeMethod('wakeHiddenWebViews');
       } catch (_) {}
       return await result.future.timeout(const Duration(seconds: 45), onTimeout: () => false);
     } catch (_) {
-      return false;
+      return ComfortTint.viewers.value > 0 ? null : false;
     } finally {
+      ComfortTint.viewers.removeListener(onViewerOpen);
+      fallbackCapture?.cancel();
       try {
         await headless.dispose();
       } catch (_) {}
