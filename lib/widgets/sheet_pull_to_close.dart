@@ -118,7 +118,7 @@ class _SheetPullToCloseState extends State<SheetPullToClose> {
     final bool close = e is PointerUpEvent && (_pull > _sheetHeight * 0.25 || vy > 700.0);
     _pull = 0.0;
     if (close) {
-      Navigator.of(context).maybePop();
+      Navigator.of(context).pop();
     } else {
       widget.controller.forward();
     }

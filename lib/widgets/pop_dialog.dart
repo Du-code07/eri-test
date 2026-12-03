@@ -49,7 +49,7 @@ Future<T?> showPopDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: barrierColor ?? Colors.black54,
-    transitionDuration: Anim.ms(300),
+    transitionDuration: Anim.ms(180),
     pageBuilder: (ctx, _, __) => captured.wrap(SafeArea(child: Builder(builder: builder))),
     transitionBuilder: (ctx, anim, _, child) => popTransition(ctx, anim, child, from: from),
   );
@@ -81,10 +81,10 @@ class PopPanelRoute<T> extends PopupRoute<T> {
   bool get barrierDismissible => true;
 
   @override
-  Duration get transitionDuration => Anim.ms(300);
+  Duration get transitionDuration => Anim.ms(180);
 
   @override
-  Duration get reverseTransitionDuration => Anim.ms(200);
+  Duration get reverseTransitionDuration => Anim.ms(140);
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) {

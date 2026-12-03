@@ -3965,7 +3965,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       }
       return;
     }
-    if (dir > 0) {
+    final int effDir = _isMangaRtlMode ? -dir : dir;
+    if (effDir > 0) {
       _turnNext();
     } else {
       _turnPrev();
@@ -5372,7 +5373,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                       ? ((MediaQuery.paddingOf(context).top > 0 ? MediaQuery.paddingOf(context).top : SystemBars.stableTop(context)) + 48.0)
                       : 0.0,
                 ),
-                duration: Anim.ms(220),
+                duration: Anim.ms(145),
                 curve: Curves.easeOutCubic,
                 builder: (_, dy, child) => dy == 0.0 ? child! : Transform.translate(offset: Offset(0, dy), child: child),
                 child: Padding(

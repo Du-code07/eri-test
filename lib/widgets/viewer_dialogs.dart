@@ -40,7 +40,7 @@ TapZone tapZoneAt(Offset local, Size size) {
 
 /// 가운데에 뜨는 둥근 창 (페이지 표시·화면 회전 등 짧은 고르기)
 /// 파일 안 설정 창이 열리고 닫히는 시간 (모든 설정 창이 같음: 갑자기 나타나지 않게 서서히)
-Duration get _dialogDur => Anim.ms(210);
+Duration get _dialogDur => Anim.ms(145);
 
 /// 바꾼 것이 있을 때만: 닫히는 움직임이 끝난 뒤에 적용 (화면 회전·쪽 다시 배치가 닫히는 움직임과 겹쳐 끊기지 않게)
 Future<void> _afterDialogClosed() async {
@@ -99,7 +99,7 @@ class ViewerSheetPull extends StatefulWidget {
 
 class _ViewerSheetPullState extends State<ViewerSheetPull> with SingleTickerProviderStateMixin {
   final ValueNotifier<double> _drag = ValueNotifier<double>(0); // 아래로 끌어 내린 만큼
-  late final AnimationController _back = AnimationController(vsync: this, duration: Anim.ms(220))
+  late final AnimationController _back = AnimationController(vsync: this, duration: Anim.ms(160))
     ..addListener(() => _drag.value = _from * (1 - Curves.easeOutCubic.transform(_back.value)));
   double _from = 0;
 
@@ -173,7 +173,7 @@ class _ViewerSheetPullState extends State<ViewerSheetPull> with SingleTickerProv
 
   void _end(double v) {
     if (_drag.value > math.min(140.0, _height * 0.25) || v > 700) {
-      Navigator.of(context).maybePop();
+      Navigator.of(context).pop();
       return;
     }
     _from = _drag.value;

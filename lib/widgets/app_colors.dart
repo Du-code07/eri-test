@@ -234,7 +234,7 @@ Future<T?> showCenterDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black54,
-    transitionDuration: Anim.ms(220),
+    transitionDuration: Anim.ms(160),
     pageBuilder: (ctx, _, __) => builder(ctx),
     transitionBuilder: (ctx, anim, _, child) {
       final grow = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);

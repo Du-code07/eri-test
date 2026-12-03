@@ -180,12 +180,18 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       final colBox = colCtx.findRenderObject();
       if (box is! RenderBox || !box.hasSize || colBox is! RenderBox || !colBox.hasSize) return;
       final double yInColumn = box.localToGlobal(Offset.zero, ancestor: colBox).dy;
-      // 카드 윗부분 음영이 가려지지 않도록 8px 여유를 두고 멈춤
-      final double target = (yInColumn - 8.0).clamp(0.0, _scrollCtrl.position.maxScrollExtent);
-      if ((target - _scrollCtrl.offset).abs() < 1.0) return;
+      final double cur = _scrollCtrl.offset;
+      final double maxExt = _scrollCtrl.position.maxScrollExtent;
+      final double viewH = _scrollCtrl.position.viewportDimension;
+      final double desiredTop = (yInColumn - 8.0).clamp(0.0, maxExt);
+      // 이미 화면 위쪽 안전 영역에 보이고 펼쳐질 공간이 충분하면 불필요한 상단 점프/내려옴 모션을 막음
+      final double relY = yInColumn - cur;
+      if (relY >= 4.0 && relY <= viewH * 0.45 && (yInColumn + box.size.height) <= cur + viewH - 12.0) return;
+      final double target = desiredTop;
+      if ((target - cur).abs() < 2.0) return;
       _scrollCtrl.animateTo(
         target,
-        duration: Anim.ms(260),
+        duration: Anim.ms(200),
         curve: Curves.easeOutCubic,
       );
     });
@@ -222,7 +228,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
-      _scrollKeyToTop(_sectionKeys[prev]);
     }
   }
 
@@ -251,7 +256,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
-      _scrollKeyToTop(_sectionKeys['manage']);
     }
   }
 
@@ -274,7 +278,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         _expandedCacheSub = null;
         _cacheSubBodyOpen = false;
       });
-      _scrollKeyToTop(_subKeys['cache']);
     }
   }
 
@@ -509,13 +512,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           const SizedBox.shrink()
         else
           AnimatedSize(
-            duration: Anim.ms(300),
-            curve: Curves.easeOutQuart,
+            duration: Anim.ms(220),
+            curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: (expanded && bodyOpen)
                 ? TweenAnimationBuilder<double>(
                     tween: Tween<double>(begin: 0.0, end: 1.0),
-                    duration: Anim.ms(260),
+                    duration: Anim.ms(180),
                     curve: Curves.easeOutCubic,
                     builder: (_, t, c) => Opacity(opacity: t, child: c),
                     child: Padding(
@@ -1131,13 +1134,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           const SizedBox.shrink()
         else
           AnimatedSize(
-            duration: Anim.ms(320),
-            curve: Curves.easeOutQuart,
+            duration: Anim.ms(220),
+            curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: (expanded && _sectionBodyOpen)
                 ? TweenAnimationBuilder<double>(
                     tween: Tween<double>(begin: 0.0, end: 1.0),
-                    duration: Anim.ms(260),
+                    duration: Anim.ms(180),
                     curve: Curves.easeOutCubic,
                     builder: (_, t, c) => Opacity(opacity: t, child: c),
                     child: Padding(

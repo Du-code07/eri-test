@@ -21,7 +21,7 @@ class DirectionArrowIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color baseColor = color ?? Colors.white;
-    final Color activeColor = monochrome ? baseColor : AppColors.of(context);
+    final Color activeColor = monochrome ? baseColor : AppColors.signature;
     final Color idleColor = baseColor; // 지금 방향이 아닌 화살표도 흐리게 하지 않고 흰색 그대로
     return SizedBox(
       width: size,

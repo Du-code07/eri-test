@@ -910,10 +910,10 @@ function vPinchStart(e) {
   if (!vertical || !vhost || e.touches.length !== 2 || !vTops.length) return;
   if (docxEditMode) document.body.classList.add('eri-scrolling');
   const t = vTouchInfo(e.touches);
-  if (t.d < 20) return;
+  if (t.d < 24) return;
   const cy = vhost.scrollTop + t.y, cx = vhost.scrollLeft + t.x, i = vIndexAt(cy);
   const sh = Math.max(1, vTops[i + 1] - vTops[i] - V_GAP), sw = Math.max(1, vPageWidth());
-  vPinch = { d0: Math.max(20, t.d), z0: vZoom, z: vZoom, active: false, i, fy: (cy - vTops[i]) / sh, fx: (cx - vLeft()) / sw, cx, cy, x: t.x, y: t.y, raf: 0 };
+  vPinch = { d0: Math.max(24, t.d), z0: vZoom, z: vZoom, active: false, i, fy: (cy - vTops[i]) / sh, fx: (cx - vLeft()) / sw, cx, cy, x: t.x, y: t.y, raf: 0 };
   e.preventDefault();
 }
 function vPinchMove(e) {
@@ -922,7 +922,7 @@ function vPinchMove(e) {
   if (e.touches.length !== 2) return;
   const t = vTouchInfo(e.touches);
   if (!vPinch.active) {
-    if (Math.abs(t.d - vPinch.d0) < 16) return;
+    if (Math.abs(t.d - vPinch.d0) < 24) return;
     vPinch.active = true;
   }
   vPinch.z = Math.max(V_ZOOM_MIN, Math.min(V_ZOOM_MAX, vPinch.z0 * t.d / vPinch.d0));
@@ -948,7 +948,7 @@ function vPinchEnd(e) {
     if (docxEditMode) { if (docxScrollHideTimer) clearTimeout(docxScrollHideTimer); docxScrollHideTimer = setTimeout(() => { docxScrollHideTimer = 0; document.body.classList.remove('eri-scrolling'); }, 180); }
     return;
   }
-  if (Math.abs(p.z - 1) < 0.06) p.z = 1;
+  if (Math.abs(p.z - 1) < 0.08) p.z = 1;
   vZoom = p.z;
   vSize();
   vinner.style.transform = '';
@@ -1289,9 +1289,13 @@ function markDocxScrolling() {
     document.body.classList.remove('eri-scrolling');
   }, 180);
 }
+let vIdleMetricsTimer = 0;
 function vSchedule() {
   markDocxScrolling();
-  if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; vUpdate(); vReportMetrics(); });
+  if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; vUpdate(); });
+  if (!vMetricsTimer) vMetricsTimer = setTimeout(() => { vMetricsTimer = 0; vReportMetrics(false); }, 120);
+  if (vIdleMetricsTimer) clearTimeout(vIdleMetricsTimer);
+  vIdleMetricsTimer = setTimeout(() => { vIdleMetricsTimer = 0; vReportMetrics(true); }, 200);
 }
 /** 화면 가까이 있는 쪽들의 화면 자리 [쪽, 왼쪽, 위, 너비, 높이] (화면 크기 대비 0~1) —
  * 앱이 길게 눌러 고른 글 바탕을 쪽에 붙여 그리는 데 씀 (스크롤·확대·축소·두 손가락으로 줄이는 중에도 글과 딱 맞게) */
@@ -1310,8 +1314,10 @@ function vSlotGeom() {
   for (let i = at + 1, n = 0; i < vSlots.length && n < 40; i++, n++) { if (push(i).top > H * 1.5) break; }
   return out;
 }
-function vReportMetrics() {
-  if (vhost) emit('scrollMetrics', { top: vhost.scrollTop, height: vhost.scrollHeight, client: vhost.clientHeight, zoom: vZoom, slots: vSlotGeom() });
+function vReportMetrics(withSlots = true) {
+  if (!vhost) return;
+  const needSlots = withSlots || copyMarks.length > 0;
+  emit('scrollMetrics', { top: vhost.scrollTop, height: vhost.scrollHeight, client: vhost.clientHeight, zoom: vZoom, slots: needSlots ? vSlotGeom() : [] });
 }
 function vMount(index) {
   if (vMounted.has(index) || !pages[index]) return;

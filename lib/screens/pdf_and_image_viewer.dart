@@ -1093,7 +1093,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
       _scrollCtrl.scrollByScreen(dir);
       return;
     }
-    _stepPage(dir); // 읽기 방향(우→좌)과 상관없이 '이전'·'다음' 칸 그대로
+    _stepPage(_isMangaRtlMode ? -dir : dir);
   }
 
   /// 스크롤 모드: 모든 쪽을 세로로 늘어놓고 쪽 사이를 살짝 띄워 보여 줌 (쪽 그림은 이미 다 만들어 둔 것)
@@ -2795,6 +2795,9 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
           final nextRtl = !_isMangaRtlMode;
           await StorageService.setBookReadingDirectionRtl(_bookKey, nextRtl);
           setState(() => _isMangaRtlMode = nextRtl);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _syncControllerToCurrentPage(animate: false);
+          });
           if (mounted) {
             showAppToast(
               context,
@@ -2924,7 +2927,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
         fit: StackFit.expand,
         children: [
           AnimatedPositioned(
-            duration: Anim.ms(220),
+            duration: Anim.ms(145),
             curve: Curves.easeOutCubic,
             top: (_showControls || _findOpen)
                 ? ((MediaQuery.paddingOf(context).top > 0 ? MediaQuery.paddingOf(context).top : SystemBars.stableTop(context)) + 48.0)
@@ -2995,7 +2998,7 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
                     ListenableBuilder(
                     listenable: _textSel,
                     builder: (context, _) => PageView.builder(
-                    key: ValueKey('pageview_spread_$isSpread'),
+                    key: ValueKey('pageview_spread_${isSpread}_rtl_$_isMangaRtlMode'),
                     controller: _pageController,
                     allowImplicitScrolling: true,
                     reverse: _isMangaRtlMode,

@@ -628,13 +628,11 @@ function vPinchStart(e) {
   if (!vertical || !vhost || e.touches.length !== 2 || !vTops.length) return;
   if (editModeOn) document.body.classList.add('eri-scrolling');
   const t = vTouchInfo(e.touches);
+  if (t.d < 24) return;
   // 손가락 가운데에 있던 글 자리 (몇째 쪽의 어느 비율 자리인지) — 크기를 바꿔도 그 글이 손가락 아래 남게
   const cy = vhost.scrollTop + t.y, cx = vhost.scrollLeft + t.x, i = vIndexAt(cy);
   const sh = Math.max(1, vTops[i + 1] - vTops[i] - V_GAP), sw = Math.max(1, vPageWidth());
-  vPinch = { d0: Math.max(1, t.d), z0: vZoom, z: vZoom, i, fy: (cy - vTops[i]) / sh, fx: (cx - vLeft()) / sw, cx, cy, x: t.x, y: t.y, raf: 0 };
-  // 줄이면 화면에 들어올 위아래 쪽을 미리 붙여 둠 (줄이는 동안 빈 곳이 보이지 않게)
-  const r = V_ZOOM_MIN / vZoom, H = vhost.clientHeight || innerHeight;
-  vMountRange(vIndexAt(cy - t.y / r), vIndexAt(cy + (H - t.y) / r));
+  vPinch = { d0: Math.max(24, t.d), z0: vZoom, z: vZoom, active: false, i, fy: (cy - vTops[i]) / sh, fx: (cx - vLeft()) / sw, cx, cy, x: t.x, y: t.y, raf: 0 };
   e.preventDefault();
 }
 function vPinchMove(e) {
@@ -642,19 +640,26 @@ function vPinchMove(e) {
   e.preventDefault();
   if (e.touches.length !== 2) return;
   const t = vTouchInfo(e.touches);
+  if (!vPinch.active) {
+    // 스크롤 중 손가락·손바닥이 잠깐 스쳐도 줌 아웃이 오작동하지 않도록 24px 데드존 적용
+    if (Math.abs(t.d - vPinch.d0) < 24) return;
+    vPinch.active = true;
+    const r = V_ZOOM_MIN / vZoom, H = vhost.clientHeight || innerHeight;
+    vMountRange(vIndexAt(vPinch.cy - vPinch.y / r), vIndexAt(vPinch.cy + (H - vPinch.y) / r));
+  }
   vPinch.z = Math.max(V_ZOOM_MIN, Math.min(V_ZOOM_MAX, vPinch.z0 * t.d / vPinch.d0));
   vPinch.x = t.x; vPinch.y = t.y;
   if (!vPinch.raf) vPinch.raf = requestAnimationFrame(vPinchFrame);
 }
 // 손가락이 움직이는 동안: 이미 그려 둔 쪽들을 통째로 옮기고 크기만 바꿈 (다시 그리지 않아 빠르고 빈 곳이 없음)
 function vPinchFrame() {
-  const p = vPinch; if (!p || !vinner) return;
+  const p = vPinch; if (!p || !p.active || !vinner) return;
   p.raf = 0;
   const r = p.z / p.z0;
   const tx = p.x + vhost.scrollLeft - p.cx * r, ty = p.y + vhost.scrollTop - p.cy * r;
   vinner.style.transform = `translate(${tx}px, ${ty}px) scale(${r})`;
   // 줄이고 늘리는 동안에도 쪽 자리를 앱에 알림 (고른 글 바탕이 글과 함께 움직이게)
-  vReportMetrics();
+  vReportMetrics(true);
 }
 function vPinchEnd(e) {
   if (!vPinch || !vhost) return;
@@ -662,8 +667,13 @@ function vPinchEnd(e) {
   const p = vPinch;
   if (p.raf) { cancelAnimationFrame(p.raf); p.raf = 0; }
   vPinch = null;
+  if (!p.active) {
+    if (vinner) vinner.style.transform = '';
+    if (editModeOn) { if (hwpScrollHideTimer) clearTimeout(hwpScrollHideTimer); hwpScrollHideTimer = setTimeout(() => { hwpScrollHideTimer = 0; document.body.classList.remove('eri-scrolling'); }, 180); }
+    return;
+  }
   // 거의 원래 크기면 딱 원래 크기로
-  if (Math.abs(p.z - 1) < 0.05) p.z = 1;
+  if (Math.abs(p.z - 1) < 0.08) p.z = 1;
   // 손가락을 떼면 그 크기로 다시 놓고 다시 그림 (또렷하게), 손가락 아래 글은 그대로
   vZoom = p.z;
   vSize();
@@ -1012,11 +1022,13 @@ function markHwpScrolling() {
     document.body.classList.remove('eri-scrolling');
   }, 180);
 }
+let vIdleMetricsTimer = 0;
 function vSchedule() {
   markHwpScrolling();
-  if (vRaf) return;
-  vRaf = requestAnimationFrame(() => { vRaf = 0; vUpdate(); });
-  if (!vMetricsTimer) vMetricsTimer = setTimeout(() => { vMetricsTimer = 0; vReportMetrics(); }, 30);
+  if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; vUpdate(); });
+  if (!vMetricsTimer) vMetricsTimer = setTimeout(() => { vMetricsTimer = 0; vReportMetrics(false); }, 120);
+  if (vIdleMetricsTimer) clearTimeout(vIdleMetricsTimer);
+  vIdleMetricsTimer = setTimeout(() => { vIdleMetricsTimer = 0; vReportMetrics(true); }, 200);
 }
 /** 화면 가까이 있는 쪽들의 화면 자리 [쪽, 왼쪽, 위, 너비, 높이] (화면 크기 대비 0~1) —
  * 앱이 길게 눌러 고른 글 바탕을 쪽에 붙여 그리는 데 씀 (스크롤·확대·축소·두 손가락으로 줄이는 중에도 글과 딱 맞게) */
@@ -1035,9 +1047,10 @@ function vSlotGeom() {
   for (let i = at + 1, n = 0; i < vSlots.length && n < 40; i++, n++) { if (push(i).top > H * 1.5) break; }
   return out;
 }
-function vReportMetrics() {
+function vReportMetrics(withSlots = true) {
   if (!vhost) return;
-  emit('scrollMetrics', { top: vhost.scrollTop, height: vhost.scrollHeight, client: vhost.clientHeight, zoom: vZoom, slots: vSlotGeom() });
+  const needSlots = withSlots || copyMarks.length > 0;
+  emit('scrollMetrics', { top: vhost.scrollTop, height: vhost.scrollHeight, client: vhost.clientHeight, zoom: vZoom, slots: needSlots ? vSlotGeom() : [] });
 }
 function vMount(index) {
   if (vMounted.has(index) || !doc) return;
