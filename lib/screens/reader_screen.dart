@@ -131,7 +131,7 @@ class _MemoPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final _MemoMap m = (map != null && map!.valid) ? map! : _MemoMap.rect(Offset.zero & size);
     paintMemoStrokes(canvas, strokes, toLocal: m.toLocal, unit: m.unit);
-    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, scale: activeScale, pageUnit: m.unit);
+    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, scale: activeScale);
   }
 
   @override
@@ -1670,6 +1670,35 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     return best;
   }
 
+  /// 자동 선 굵기: 형광펜·스티커를 그은 위치의 문서 글자 높이를 인식해 굵기(화면 px) 계산
+  Future<double?> _resolveAutoMemoWidth(List<Offset> pts, Size layerSize) async {
+    final st = MemoTools.s;
+    if (!st.autoWidth || pts.isEmpty || layerSize.isEmpty) return null;
+    if (!_isOfflineDocument || _isTxt || _isSpreadsheet) return null;
+    try {
+      final raw = await _hwpController.visibleTextBoxes();
+      final List<Rect> rects = <Rect>[];
+      if (raw.isNotEmpty) {
+        double v(Object? x) => (x as num?)?.toDouble() ?? 0;
+        for (final b in raw) {
+          final double w = v(b['w']) * layerSize.width;
+          final double h = v(b['h']) * layerSize.height;
+          if (w > 0 && h > 0) {
+            rects.add(Rect.fromLTWH(v(b['x']) * layerSize.width, v(b['y']) * layerSize.height, w, h));
+          }
+        }
+      } else if (_isPresentation) {
+        final ocr = await _slideOcrLines(layerSize);
+        for (final l in ocr) {
+          rects.add(l.rect);
+        }
+      }
+      return autoStrokeWidthFromRects(pts, rects, kind: st.tool);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 스크롤 보기: 다 쓴 획을 시작한 쪽에 그 쪽 좌표로 저장
   Future<void> _finishScrollStroke() async {
     await _scrollSlotsLoad;
@@ -1687,7 +1716,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       dyList: [for (final p in finishMemoPoints(pts)) (p.dy - r.top) / r.height],
       colorValue: st.color.toARGB32(),
       // 굵기는 쪽 너비에 대한 비율 (확대해 쓰면 그만큼 가늘게 저장 → 넘겨 보기와 같은 굵기)
-      strokeWidth: st.widthForPage(r.width, zoom: _hwpController.scrollZoom) * _hwpController.scrollZoom / r.width,
+      strokeWidth: (st.autoWidth
+              ? (await _resolveAutoMemoWidth(pts, (_docSelKey.currentContext?.findRenderObject() as RenderBox?)?.size ?? MediaQuery.sizeOf(context)) ?? (st.width * _hwpController.scrollZoom))
+              : (st.width * _hwpController.scrollZoom)) / r.width,
       kind: st.tool,
     );
     final before = _scrollMemos[slot.key] ?? const <MemoStroke>[];
@@ -5778,7 +5809,10 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                           final _MemoMap map = _memoMapInLayer(Size(drawWidth, drawHeight));
                           final st = MemoTools.s;
                           final double zoom = _epubZoomController.value.getMaxScaleOnAxis();
-                          final double widthPx = st.widthForPage(map.unit, zoom: zoom) * zoom; // 굵기 (화면 점)
+                          final double? autoPx = st.autoWidth
+                              ? await _resolveAutoMemoWidth(List<Offset>.of(_activeStrokePoints), Size(drawWidth, drawHeight))
+                              : null;
+                          final double widthPx = autoPx ?? (st.width * zoom); // 굵기 (화면 점)
                           final fracs = [for (final p in finishMemoPoints(_activeStrokePoints)) map.toFrac(p)];
                           final stroke = MemoStroke(
                             dxList: [for (final f in fracs) f.dx],
@@ -5812,7 +5846,6 @@ Offstage(offstage: _tocFreeze != null, child: EpubViewer(
                           currentPoints: _activeStrokePoints,
                           // 확대한 만큼 굵게 (쪽 기준 굵기)
                           activeScale: _docVertical ? _hwpController.scrollZoom : _epubZoomController.value.getMaxScaleOnAxis(),
-                          map: _docVertical ? null : _memoMapInLayer(Size(drawWidth, drawHeight)),
                         ),
                       ),
                     );

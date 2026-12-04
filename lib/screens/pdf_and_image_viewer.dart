@@ -146,20 +146,18 @@ class _MemoCanvasPainter extends CustomPainter {
   final List<MemoStroke> strokes;
   final List<Offset> currentPoints;
   final int memoRev;
-  final double zoomScale;
 
-  _MemoCanvasPainter({required this.strokes, required this.currentPoints, required this.memoRev, this.zoomScale = 1.0});
+  _MemoCanvasPainter({required this.strokes, required this.currentPoints, required this.memoRev});
 
   @override
   void paint(Canvas canvas, Size size) {
     paintMemoStrokes(canvas, strokes, toLocal: (x, y) => Offset(x * size.width, y * size.height), unit: size.width);
-    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints, pageUnit: size.width, zoom: zoomScale);
+    if (currentPoints.isNotEmpty) paintMemoActive(canvas, currentPoints);
   }
 
   @override
   bool shouldRepaint(covariant _MemoCanvasPainter oldDelegate) =>
       oldDelegate.memoRev != memoRev ||
-      oldDelegate.zoomScale != zoomScale ||
       oldDelegate.strokes != strokes ||
       oldDelegate.strokes.length != strokes.length ||
       oldDelegate.currentPoints.isNotEmpty ||
@@ -1891,6 +1889,29 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
     return [for (final m in ocr) m.cast<String, Object?>()];
   }
 
+  /// 자동 선 굵기: 형광펜·스티커를 그은 위치의 글자 줄 높이를 인식해 굵기(px) 계산
+  Future<double> _resolveAutoMemoWidth(int pageIndex, List<Offset> pts, double drawWidth, double drawHeight) async {
+    final st = MemoTools.s;
+    if (!st.autoWidth || pts.isEmpty || drawWidth <= 0 || drawHeight <= 0) return st.width;
+    try {
+      final ls = await _selectableLines(pageIndex);
+      if (ls.isEmpty) return st.width;
+      final rects = <Rect>[];
+      for (final l in ls) {
+        final double x0 = (l['x0'] as num?)?.toDouble() ?? 0;
+        final double x1 = (l['x1'] as num?)?.toDouble() ?? 0;
+        final double y = (l['y'] as num?)?.toDouble() ?? 0;
+        final double h = (l['h'] as num?)?.toDouble() ?? 0;
+        if (x1 > x0 && h > 0) {
+          rects.add(Rect.fromLTRB(x0 * drawWidth, y * drawHeight, x1 * drawWidth, (y + h) * drawHeight));
+        }
+      }
+      return autoStrokeWidthFromRects(pts, rects, kind: st.tool) ?? st.width;
+    } catch (_) {
+      return st.width;
+    }
+  }
+
   // ── 길게 눌러 글 고르기 (PDF, 내보낸 PDF 포함) ──
   final PageTextSelection _textSel = PageTextSelection();
   bool _pdfHandleDragging = false;
@@ -2083,7 +2104,10 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
               for (final p in finishMemoPoints(_activeStrokePoints))
                 Offset((p.dx / drawWidth).clamp(0.0, 1.0), (p.dy / drawHeight).clamp(0.0, 1.0)),
             ];
-            final double width = st.widthForPage(drawWidth, zoom: _currentZoomScale) / drawWidth; // 쪽 너비에 대한 비율 (확대·화면 회전에도 쪽과 같이)
+            final double resolvedPx = st.autoWidth
+                ? await _resolveAutoMemoWidth(pageIndex, List<Offset>.of(_activeStrokePoints), drawWidth, drawHeight)
+                : st.width;
+            final double width = resolvedPx / drawWidth; // 쪽 너비에 대한 비율 (확대·화면 회전에도 쪽과 같이)
             final stroke = MemoStroke(
               dxList: [for (final f in frac) f.dx],
               dyList: [for (final f in frac) f.dy],
@@ -2114,7 +2138,6 @@ class _UniversalMediaReaderScreenState extends State<UniversalMediaReaderScreen>
               strokes: strokes,
               currentPoints: pageIndex == _activeDrawingPageIndex ? _activeStrokePoints : const [],
               memoRev: MemoTools.changed.value,
-              zoomScale: _currentZoomScale,
             ),
           ),
         ),

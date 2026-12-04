@@ -427,19 +427,7 @@ class MemoToolSettings {
 
   bool get autoWidth => switch (tool) { 'hl' => hlAutoWidth, 'tape' => tapeAutoWidth, _ => false };
 
-  /// 자동 선 굵기: 페이지 너비([pageWidthPx])와 확대 배율([zoom])에 맞춰 형광펜·스티커 굵기를 자동 조절
-  double widthForPage(double pageWidthPx, {double zoom = 1.0}) {
-    if (pageWidthPx > 0) {
-      final double z = zoom.clamp(0.6, 4.0).toDouble();
-      if (tool == 'hl' && hlAutoWidth) {
-        return (pageWidthPx * 0.019 / z).clamp(5.0, 26.0);
-      }
-      if (tool == 'tape' && tapeAutoWidth) {
-        return (pageWidthPx * 0.025 / z).clamp(7.0, 34.0);
-      }
-    }
-    return width;
-  }
+
 
   /// 도구별 설정 기본값으로 초기화
   void resetTool(String kind) {
@@ -712,10 +700,40 @@ void paintMemoStrokes(Canvas canvas, List<MemoStroke> strokes, {required Offset 
 }
 
 /// 지금 긋고 있는 획 (지금 도구의 모양으로, 확대한 만큼 [scale]배 굵게)
-void paintMemoActive(Canvas canvas, List<Offset> pts, {double scale = 1, double? pageUnit, double? zoom}) {
+void paintMemoActive(Canvas canvas, List<Offset> pts, {double scale = 1}) {
   final st = MemoTools.s;
-  final double baseW = (pageUnit != null && st.autoWidth) ? st.widthForPage(pageUnit, zoom: zoom ?? scale) : st.width;
-  paintMemoLine(canvas, pts, kind: st.tool, color: st.color, width: baseW * scale);
+  paintMemoLine(canvas, pts, kind: st.tool, color: st.color, width: st.width * scale);
+}
+
+/// 자동 선 굵기 조절: 그은 획([strokePts])이 지나간 자리의 글자(줄·낱말) 높이를 인식해
+/// 형광펜·스티커 굵기를 글자 크기에 맞춰 자동으로 계산한다. 겹치는 글자가 없으면 null.
+double? autoStrokeWidthFromRects(
+  List<Offset> strokePts,
+  Iterable<Rect> textRects, {
+  required String kind,
+  double minPx = 5.0,
+  double maxPx = 64.0,
+}) {
+  if (strokePts.isEmpty) return null;
+  double minX = strokePts.first.dx, maxX = minX;
+  double minY = strokePts.first.dy, maxY = minY;
+  for (final p in strokePts) {
+    if (p.dx < minX) minX = p.dx;
+    if (p.dx > maxX) maxX = p.dx;
+    if (p.dy < minY) minY = p.dy;
+    if (p.dy > maxY) maxY = p.dy;
+  }
+  final Rect hitBox = Rect.fromLTRB(minX - 4.0, minY - 8.0, maxX + 4.0, maxY + 8.0);
+  final List<double> heights = <double>[];
+  for (final r in textRects) {
+    if (r.width <= 0 || r.height < 2.5 || r.height > 140.0) continue;
+    if (r.overlaps(hitBox)) heights.add(r.height);
+  }
+  if (heights.isEmpty) return null;
+  heights.sort();
+  final double medianH = heights[heights.length ~/ 2];
+  final double factor = kind == 'tape' ? 1.30 : 1.18;
+  return (medianH * factor).clamp(minPx, maxPx).toDouble();
 }
 
 /// 직선 자동 보정: 거의 곧은 획은 두 점짜리 직선으로 (가로·세로에 가까우면 딱 맞춤)
