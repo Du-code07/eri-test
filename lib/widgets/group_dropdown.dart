@@ -93,7 +93,7 @@ class GroupDropdownRoute extends PopupRoute<String> {
       showFav: showFav,
       fromBottom: fromBottom,
     );
-    if (fromBottom) return BottomRise(animation: animation, gripBelow: 10, child: panel);
+    if (fromBottom) return BottomRise(animation: animation, gripBelow: 10, maxHeightFactor: 2 / 3, child: panel);
     final Size screen = MediaQuery.sizeOf(context);
     final EdgeInsets pad = MediaQuery.paddingOf(context);
     final bool fromRightEdge = beside && anchor.center.dx > screen.width / 2;
@@ -388,9 +388,7 @@ class _GroupDropdownPanelState extends State<GroupDropdownPanel> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final double uiScale = UiScale.of(context);
-    final Widget list = ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: _maxVisibleGroups * _rowExtent),
-      child: ReorderableListView.builder(
+    final Widget reorderList = ReorderableListView.builder(
         shrinkWrap: true,
         buildDefaultDragHandles: false,
         physics: const ClampingScrollPhysics(),
@@ -449,8 +447,13 @@ class _GroupDropdownPanelState extends State<GroupDropdownPanel> {
             ),
           );
         },
-      ),
-    );
+      );
+    final Widget list = r.fromBottom
+        ? reorderList
+        : ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: _maxVisibleGroups * _rowExtent),
+            child: reorderList,
+          );
     return Material(
       color: cs.surfaceContainerHigh,
       elevation: 0,

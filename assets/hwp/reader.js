@@ -909,9 +909,23 @@ function vApplyTrim(sizes) {
 /** 지금 배율로 쪽 너비·자리를 다시 셈 (쪽을 다시 그리지 않음) */
 function vSize() {
   const W = vPageWidth();
+  const ml = vLeft();
   vhost.style.setProperty('--vw', `${W}px`);
-  vhost.style.setProperty('--vml', `${vLeft()}px`);
+  vhost.style.setProperty('--vml', `${ml}px`);
   vhost.style.overflowX = vZoom > 1.001 ? 'auto' : 'hidden';
+  if (vinner) {
+    if (vZoom > 1.001) {
+      const vw = innerWidth || Math.max(0, vhost.clientWidth - 30);
+      const targetMax = Math.max(0, ml + W + V_PAD - vw);
+      vinner.style.width = `${vw + targetMax}px`;
+      const actualMax = Math.max(0, vhost.scrollWidth - vhost.clientWidth);
+      if (actualMax < targetMax - 1) {
+        vinner.style.width = `${vw + targetMax + (targetMax - actualMax)}px`;
+      }
+    } else {
+      vinner.style.width = '';
+    }
+  }
   vTops = []; let y = V_PAD;
   for (let i = 0; i < vRatios.length; i++) { vTops.push(y); y += W * vVisRatio(i) + (i < vRatios.length - 1 ? V_GAP : V_PAD); }
   vTops.push(y);

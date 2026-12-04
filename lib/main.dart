@@ -1196,22 +1196,22 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
       final cs = Theme.of(context).colorScheme;
       final Color sig = AppColors.of(context);
       final List<String> notes = [
-        _tr('시작 화면 3종 애니메이션을 새롭게 단장',
-            'Refreshed all three splash screen animations',
-            '全新更换了3款启动画面动画',
-            '起動画面の3種類のアニメーションをリニューアル'),
-        _tr('형광펜·스티커에 글자 크기를 인식해 굵기를 맞추는 자동 선 굵기 조절 기능 추가',
-            'Added Auto Thickness for highlighters and stickers that adapts to underlying text size',
-            '为荧光笔和贴纸新增根据文字大小自动调节粗细的功能',
-            '蛍光ペン・ステッカーに文字サイズを認識して太さを合わせる自動調節機能を追加'),
-        _tr('컴팩트 상단 그룹 꺼내기(+)·순서 변경과 내 서재 전체 파일 탐색 기능을 추가',
-            'Added Compact top bar pinned groups with reordering and full-library Find Files',
-            '新增紧凑模式顶部快捷分组与排序，以及在我的书架直接查找所有支持格式文件',
-            'コンパクト上部のグループ配置・並び替えとマイライブラリでの全形式ファイル検索を追加'),
-        _tr('열람 중 백그라운드 작업 일시 정지, 한글·워드 스크롤·창 모션 및 읽기 방향 전환을 개선',
-            'Paused background tasks while reading and improved document scrolling, animations and reading direction',
-            '阅读时自动暂停后台任务，优化文档滚动流畅度、弹窗速度与阅读方向切换',
-            '閲覧中のバックグラウンド処理一時停止、スクロール・アニメーション・読む方向切替を改善'),
+        _tr('한글·워드 확대 상태에서 오른쪽으로 이동 시 글 끝부분이 잘리지 않도록 수정',
+            'Fixed right-edge clipping when panning zoomed HWP and Word documents',
+            '修复缩放 HWP 和 Word 文档后向右滑动时文字边缘被裁切的问题',
+            'HWP・Word拡大時に右へ動かした際の文字切れを修正'),
+        _tr('그룹 꺼내기 창 우측 상단에 초기화 버튼 추가',
+            'Added a Reset button to the top right of the Pin Groups sheet',
+            '在放出分组窗口右上角新增重置按钮',
+            'グループを置く画面の右上にリセットボタンを追加'),
+        _tr('컴팩트 모드에서 그룹 꺼내기·그룹 목록 창이 화면 2/3 높이까지만 올라오도록 조정',
+            'Capped the Pin Groups and group list sheets at two-thirds of screen height in Compact mode',
+            '在紧凑模式下将放出分组与分组列表窗口高度限制为屏幕的 2/3',
+            'コンパクトモードでグループを置く・グループ一覧の高さを画面の2/3までに調整'),
+        _tr('버튼 가이드 문구와 EPUB 페이지 수 표기를 정비',
+            'Updated Button Guide labels and EPUB page count display',
+            '优化了按钮指南文案及 EPUB 页码显示',
+            'ボタンガイドの文言とEPUBページ数表示を整理'),
       ];
       await showCenterDialog<void>(
         context: context,
@@ -2893,63 +2893,89 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
     await showViewerDialog<void>(
       context,
       (ctx) {
+        final bool compact = ViewerSheetScope.of(ctx);
         final Widget panel = viewerPanel(
           ctx,
           color: Theme.of(ctx).colorScheme.surfaceContainerLow,
           elevation: 0,
           width: math.min(440, MediaQuery.sizeOf(ctx).width - 40),
+          maxHeight: compact ? MediaQuery.sizeOf(ctx).height * (2 / 3) : null,
           child: StatefulBuilder(
         builder: (ctx, setPanel) {
           final cs = Theme.of(ctx).colorScheme;
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.65),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-                  child: Text(_tr('그룹 꺼내기', 'Pin Groups', '放出分组', 'グループを置く'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(_tr('누르면 줄에 놓이고, 다시 누르면 빠져요', 'Tap to place it on the bar, tap again to remove it', '点击放到栏中，再次点击移除', 'タップするとバーに置き、もう一度タップすると外れます'),
-                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                ),
-                if (groups.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    child: Text(_tr('만든 그룹이 없어요', 'No groups yet', '还没有分组', 'グループがありません'), style: TextStyle(color: cs.onSurfaceVariant)),
-                  )
-                else
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 8 * 56.0 + 8.0),
-                      child: ListView(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.only(bottom: 8),
-                        children: [
-                        for (final g in groups)
-                          ListTile(
-                            leading: _groupLeading(g, 22),
-                            title: Text(_localizeGroupName(g), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            trailing: StorageService.railGroups.contains(g) ? Icon(Icons.check, color: AppColors.mark(ctx)) : null,
-                            onTap: () {
-                              final List<String> next = List<String>.of(StorageService.railGroups);
-                              if (!next.remove(g)) next.add(g);
-                              StorageService.setRailGroups(next);
-                              setPanel(() {});
-                              if (mounted) setState(() {});
-                            },
-                          ),
-                      ],
-                      ),
-                    ),
+          final Widget body = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 10, 2),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(_tr('그룹 꺼내기', 'Pin Groups', '放出分组', 'グループを置く'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                   ),
-              ],
-            ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: cs.onSurface, padding: const EdgeInsets.symmetric(horizontal: 10)),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 20),
+                    onPressed: StorageService.railGroups.isEmpty
+                        ? null
+                        : () async {
+                            final ok = await confirmResetDialog(
+                              ctx,
+                              title: _tr('꺼낸 그룹 초기화', 'Reset Pinned Groups', '重置已放出分组', '配置グループをリセット'),
+                              message: _tr('꺼내 둔 그룹을 모두 뺄까요?', 'Remove all pinned groups from the bar?', '要移除栏中所有已放出的分组吗？', 'バーに置いたグループをすべて外しますか？'),
+                              cancelLabel: _tr('취소', 'Cancel', '取消', 'キャンセル'),
+                              resetLabel: _tr('초기화', 'Reset', '重置', 'リセット'),
+                            );
+                            if (!ok) return;
+                            StorageService.setRailGroups(const []);
+                            setPanel(() {});
+                            if (mounted) setState(() {});
+                          },
+                    label: Text(_tr('초기화', 'Reset', '重置', 'リセット'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(_tr('누르면 줄에 놓이고, 다시 누르면 빠져요', 'Tap to place it on the bar, tap again to remove it', '点击放到栏中，再次点击移除', 'タップするとバーに置き、もう一度タップすると外れます'),
+                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              ),
+              if (groups.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: Text(_tr('만든 그룹이 없어요', 'No groups yet', '还没有分组', 'グループがありません'), style: TextStyle(color: cs.onSurfaceVariant)),
+                )
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 8),
+                    children: [
+                      for (final g in groups)
+                        ListTile(
+                          leading: _groupLeading(g, 22),
+                          title: Text(_localizeGroupName(g), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: StorageService.railGroups.contains(g) ? Icon(Icons.check, color: AppColors.mark(ctx)) : null,
+                          onTap: () {
+                            final List<String> next = List<String>.of(StorageService.railGroups);
+                            if (!next.remove(g)) next.add(g);
+                            StorageService.setRailGroups(next);
+                            setPanel(() {});
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+            ],
           );
+          return compact
+              ? body
+              : ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.65),
+                  child: body,
+                );
         },
           ),
         );

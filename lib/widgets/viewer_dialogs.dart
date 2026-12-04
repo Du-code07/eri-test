@@ -216,7 +216,7 @@ Widget viewerPanel(
   final Size screen = MediaQuery.sizeOf(context);
   if (ViewerSheetScope.of(context)) {
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: math.min(640.0, screen.width - 16), maxHeight: screen.height * 0.85),
+      constraints: BoxConstraints(maxWidth: math.min(640.0, screen.width - 16), maxHeight: maxHeight != null ? math.min(maxHeight, screen.height * 0.85) : screen.height * 0.85),
       // 앱 설정 창처럼: 회색 막대를 끌거나, 안쪽 내용이 맨 위일 때 아래로 끌면 창이 따라 내려오고 충분히 내리면 닫힘
       child: ViewerSheetPull(
       child: Material(

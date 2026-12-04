@@ -32,11 +32,11 @@ class ButtonGuideScreen extends StatelessWidget {
     final guides = <(_GuideKind, Widget, String, String)>[
       (_GuideKind.main, Icon(Icons.home_outlined, color: cs.onSurface), _tr('메인 화면', 'Main Screen', '主界面', 'メイン画面'),
           _tr('그룹·검색·파일 추가·휴지통·설정과 파일 다루기', 'Groups, search, adding files, trash, settings and files', '分组·搜索·添加文件·回收站·设置和文件操作', 'グループ・検索・ファイル追加・ゴミ箱・設定とファイル操作')),
-      (_GuideKind.viewer, Icon(Icons.view_agenda_outlined, color: cs.onSurface), _tr('뷰어 도구 막대', 'Viewer Tool Bar', '阅读器工具栏', 'ビューアーツールバー'),
+      (_GuideKind.viewer, Icon(Icons.view_agenda_outlined, color: cs.onSurface), _tr('뷰어 도구', 'Viewer Tools', '阅读器工具', 'ビューアーツール'),
           _tr('파일 뷰어에 쓰이는 각종 도구', 'Various tools used in the file viewer', '文件阅读器中使用的各种工具', 'ファイルビューアーで使う各種ツール')),
-      (_GuideKind.memo, MemoToolIcon(kind: 'memo', color: cs.onSurface, size: 24), _tr('메모 도구 막대', 'Memo Tool Bar', '笔记工具栏', 'メモツールバー'),
+      (_GuideKind.memo, MemoToolIcon(kind: 'memo', color: cs.onSurface, size: 24), _tr('메모 도구', 'Memo Tools', '笔记工具', 'メモツール'),
           _tr('펜·지우개·스티커 등 메모 도구', 'Pen, eraser, sticker and other memo tools', '笔·橡皮擦·贴纸等笔记工具', 'ペン・消しゴム・ステッカーなどのメモツール')),
-      (_GuideKind.docEdit, Icon(Icons.edit_note_rounded, color: cs.onSurface, size: 24), _tr('편집 도구 막대', 'Edit Tool Bar', '编辑工具栏', '編集ツールバー'),
+      (_GuideKind.docEdit, Icon(Icons.edit_note_rounded, color: cs.onSurface, size: 24), _tr('편집 도구', 'Edit Tools', '编辑工具', '編集ツール'),
           _tr('파일 편집에 쓰이는 각종 도구', 'Various tools used for editing files', '用于编辑文件的各种工具', 'ファイル編集に使う各種ツール')),
       (_GuideKind.settings, SpinGearIcon(turns: 0, color: cs.onSurface), _tr('설정', 'Settings', '设置', '設定'),
           _tr('앱 설정의 항목', 'Items in the app settings', '应用设置中的各项', 'アプリ設定の項目')),
@@ -285,11 +285,11 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
         return [
           _Step('theme', tr('배경 색상 (PPT·엑셀 미지원)', 'Background Color (Not for PPT/Excel)', '背景颜色（不支持 PPT·Excel）', '背景色（PPT・Excel非対応）'),
               tr('파일 배경을 바꿀 수 있어요', 'Change the file background', '可以更改文件背景', 'ファイルの背景を変えられます')),
-          _Step('prevChapter', tr('이전 챕터 (PDF·TXT·CBZ·한글·워드·PPT·엑셀 미지원)', 'Previous Chapter (EPUB only)', '上一章（不支持 EPUB 以外格式）', '前の章（EPUB以外非対応）'),
+          _Step('prevChapter', tr('이전 챕터 (EPUB 전용)', 'Previous Chapter (EPUB only)', '上一章（仅限 EPUB）', '前の章（EPUB専用）'),
               tr('EPUB 전자책에서 이전 챕터로 이동해요', 'Move to the previous chapter in EPUB books', '在 EPUB 电子书中跳转到上一章', 'EPUB電子書籍で前の章へ移動します')),
-          _Step('nextChapter', tr('다음 챕터 (PDF·TXT·CBZ·한글·워드·PPT·엑셀 미지원)', 'Next Chapter (EPUB only)', '下一章（不支持 EPUB 以外格式）', '次の章（EPUB以外非対応）'),
+          _Step('nextChapter', tr('다음 챕터 (EPUB 전용)', 'Next Chapter (EPUB only)', '下一章（仅限 EPUB）', '次の章（EPUB専用）'),
               tr('EPUB 전자책에서 다음 챕터로 이동해요', 'Move to the next chapter in EPUB books', '在 EPUB 电子书中跳转到下一章', 'EPUB電子書籍で次の章へ移動します')),
-          _Step('fontsize', tr('글자 크기 (PDF·TXT·CBZ·한글·워드·PPT·엑셀 미지원)', 'Font Size (EPUB only)', '字体大小（不支持 EPUB 以外格式）', '文字サイズ（EPUB以外非対応）'),
+          _Step('fontsize', tr('글자 크기 (EPUB 전용)', 'Font Size (EPUB only)', '字体大小（仅限 EPUB）', '文字サイズ（EPUB専用）'),
               tr('EPUB 전자책의 글자 크기를 스크롤로 조절해요', 'Adjust EPUB text size with the scroll wheel', '通过滚动调节 EPUB 电子书的字号', 'EPUB電子書籍の文字サイズをスクロールで調整します')),
           _Step('slideshow', tr('슬라이드 쇼 (PPT 전용)', 'Slide Show (PPT only)', '幻灯片放映（仅限 PPT）', 'スライドショー（PPT専用）'),
               tr('프레젠테이션을 전체 화면 슬라이드 쇼로 봐요', 'View presentations in full-screen slide show mode', '以全屏幻灯片放映方式查看演示文稿', 'プレゼンテーションを全画面スライドショーで見ます')),
@@ -315,9 +315,9 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
           _Step('toc', tr('목차 (TXT·PPT·CBZ 미지원)', 'Contents (Not for TXT/PPT/CBZ)', '目录（不支持 TXT·PPT·CBZ）', '目次（TXT・PPT・CBZ非対応）'),
               tr('목차가 있는 파일은 목차를 볼 수 있어요', 'View the table of contents if the file has one', '有目录的文件可以查看目录', '目次があるファイルは目次を見られます')),
           _Step('viewer', tr('도구 설정', 'Tool Settings', '工具设置', 'ツール設定'),
-              tr('도구의 순서를 바꾸거나 숨길 수 있어요\n(뷰어 도구 막대는 길게 눌러 위치를 변경할 수 있어요)',
+              tr('도구의 순서를 바꾸거나 숨길 수 있어요\n(뷰어 도구는 길게 눌러 위치를 변경할 수 있어요)',
                   'Reorder or hide tools\n(Long-press the viewer tool bar to change its position)',
-                  '可以调整工具顺序或隐藏工具\n（长按阅读器工具栏可更改位置）',
+                  '可以调整工具顺序或隐藏工具\n（长按阅读器工具可更改位置）',
                   'ツールの順番を変えたり隠したりできます\n（ビューアーツールバーは長押しで位置を変えられます）')),
           _Step('progress', tr('페이지 막대', 'Page Bar', '页面条', 'ページバー'),
               tr('맨 처음이나 맨 끝으로 한 번에 넘어가고, 페이지 번호를 누르면 원하는 페이지로 바로 갈 수 있어요\n(길게 눌러 위치를 변경할 수 있어요)',
@@ -369,9 +369,9 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
                   '不保存笔记内容直接取消',
                   'メモの内容を保存せずにキャンセルします')),
           _Step('save', tr('저장', 'Save', '保存', '保存'),
-              tr('메모한 내용을 저장하고 메모 모드를 끝내요\n(메모 도구 막대는 길게 눌러 위치를 변경할 수 있어요)',
+              tr('메모한 내용을 저장하고 메모 모드를 끝내요\n(메모 도구는 길게 눌러 위치를 변경할 수 있어요)',
                   'Save your notes and exit memo mode\n(Long-press the memo tool bar to change its position)',
-                  '保存笔记内容并结束笔记模式\n（长按笔记工具栏可更改位置）',
+                  '保存笔记内容并结束笔记模式\n（长按笔记工具可更改位置）',
                   'メモを保存してメモモードを終了します\n（メモツールバーは長押しで位置を変えられます）')),
         ];
       case _GuideKind.docEdit:
@@ -708,7 +708,7 @@ class _MainMock extends StatelessWidget {
       (tr('여행 계획', 'Trip plan', '旅行计划', '旅行計画'), 'pdf', '[pdf] · (3/12)', true),
       (tr('회의록', 'Meeting notes', '会议记录', '議事録'), 'hwpx', '[hwpx] · (1/4)', false),
       (tr('보고서', 'Report', '报告', '報告書'), 'docx', '[docx] · (5/20)', false),
-      (tr('소설', 'Novel', '小说', '小説'), 'epub', '[epub] · (12%)', false),
+      (tr('소설', 'Novel', '小说', '小説'), 'epub', '[epub] · (12/100)', false),
     ];
     final title = Text(tr('내 서재', 'My Library', '我的书架', 'マイライブラリ'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800));
     final list = ListView(

@@ -143,12 +143,15 @@ class PopPanelRoute<T> extends PopupRoute<T> {
 /// 화면 밑에서 위로 올라오는 창 (아래쪽에 붙고, 넓은 화면에서는 가운데 640까지, 높이는 화면의 85%까지)
 /// 맨 위 회색 막대를 아래로 끌면 따라 내려오고, 충분히 내리면 닫힘
 class BottomRise extends StatefulWidget {
-  const BottomRise({super.key, required this.animation, required this.child, this.gripBelow = 34});
+  const BottomRise({super.key, required this.animation, required this.child, this.gripBelow = 34, this.maxHeightFactor = 0.85});
   final Animation<double> animation;
   final Widget child;
 
   /// 회색 막대 아래 간격 (제목이 있으면 제목까지)
   final double gripBelow;
+
+  /// 화면 높이 대비 최대 높이 비율 (기본 0.85)
+  final double maxHeightFactor;
 
   /// 안쪽에서 손가락 끌기를 따로 쓰는 동안(그룹 순서 바꾸기 등) 창이 같이 내려가지 않게
   static void holdPull(BuildContext context, bool hold) => context.findAncestorStateOfType<_BottomRiseState>()?._hold = hold;
@@ -240,7 +243,7 @@ class _BottomRiseState extends State<BottomRise> with SingleTickerProviderStateM
           // 창 내용은 한 번만 그려 두고 자리만 옮김 (올라오고 끌어내리는 동안 매 장면 다시 그리면 버벅였음)
           child: RepaintBoundary(child: ConstrainedBox(
             // 양옆 간격·모서리를 앱 설정 창과 같게
-            constraints: BoxConstraints(maxHeight: screen.height * 0.85, maxWidth: math.min(640.0, screen.width - 16)),
+            constraints: BoxConstraints(maxHeight: screen.height * widget.maxHeightFactor, maxWidth: math.min(640.0, screen.width - 16)),
             child: Material(
               color: Theme.of(context).colorScheme.surfaceContainerHigh,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
