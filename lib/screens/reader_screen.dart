@@ -1671,26 +1671,48 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   }
 
   /// 자동 선 굵기: 형광펜·스티커를 그은 위치의 문서 글자 높이를 인식해 굵기(화면 px) 계산
-  Future<double?> _resolveAutoMemoWidth(List<Offset> pts, Size layerSize) async {
+  /// (상단바 내려옴·확대·스크롤로 인한 _docSelKey ↔ _memoLayerKey 좌표 차이를 정확히 보정)
+  Future<double?> _resolveAutoMemoWidth(List<Offset> pts, Size layerSize, {int? scrollPage, Rect? scrollRect}) async {
     final st = MemoTools.s;
     if (!st.autoWidth || pts.isEmpty || layerSize.isEmpty) return null;
     if (!_isOfflineDocument || _isTxt || _isSpreadsheet) return null;
     try {
+      final docBox = _docSelKey.currentContext?.findRenderObject() as RenderBox?;
+      final memoBox = _memoLayerKey.currentContext?.findRenderObject() as RenderBox?;
+      final Size docSize = (docBox != null && docBox.hasSize && !docBox.size.isEmpty) ? docBox.size : layerSize;
+      // _docSelKey(WebView 기준) → _memoLayerKey(필기 층 기준) 변환 (상단바·확대 오프셋 자동 반영)
+      Rect docRectToMemo(double lx, double ly, double lw, double lh) {
+        if (docBox != null && memoBox != null && docBox.hasSize && memoBox.hasSize) {
+          final Offset tl = memoBox.globalToLocal(docBox.localToGlobal(Offset(lx, ly)));
+          final Offset br = memoBox.globalToLocal(docBox.localToGlobal(Offset(lx + lw, ly + lh)));
+          return Rect.fromLTRB(tl.dx, tl.dy, br.dx, br.dy);
+        }
+        return Rect.fromLTWH(lx, ly, lw, lh);
+      }
+
       final raw = await _hwpController.visibleTextBoxes();
       final List<Rect> rects = <Rect>[];
       if (raw.isNotEmpty) {
         double v(Object? x) => (x as num?)?.toDouble() ?? 0;
         for (final b in raw) {
-          final double w = v(b['w']) * layerSize.width;
-          final double h = v(b['h']) * layerSize.height;
+          if (scrollPage != null && scrollRect != null && b['p'] is num && (b['p'] as num).toInt() == scrollPage) {
+            final double pw = v(b['pw']) * scrollRect.width;
+            final double ph = v(b['ph']) * scrollRect.height;
+            if (pw > 0 && ph > 0) {
+              rects.add(Rect.fromLTWH(scrollRect.left + v(b['px']) * scrollRect.width, scrollRect.top + v(b['py']) * scrollRect.height, pw, ph));
+              continue;
+            }
+          }
+          final double w = v(b['w']) * docSize.width;
+          final double h = v(b['h']) * docSize.height;
           if (w > 0 && h > 0) {
-            rects.add(Rect.fromLTWH(v(b['x']) * layerSize.width, v(b['y']) * layerSize.height, w, h));
+            rects.add(docRectToMemo(v(b['x']) * docSize.width, v(b['y']) * docSize.height, w, h));
           }
         }
       } else if (_isPresentation) {
-        final ocr = await _slideOcrLines(layerSize);
+        final ocr = await _slideOcrLines(docSize);
         for (final l in ocr) {
-          rects.add(l.rect);
+          rects.add(docRectToMemo(l.rect.left, l.rect.top, l.rect.width, l.rect.height));
         }
       }
       return autoStrokeWidthFromRects(pts, rects, kind: st.tool);
@@ -1717,7 +1739,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       colorValue: st.color.toARGB32(),
       // 굵기는 쪽 너비에 대한 비율 (확대해 쓰면 그만큼 가늘게 저장 → 넘겨 보기와 같은 굵기)
       strokeWidth: (st.autoWidth
-              ? (await _resolveAutoMemoWidth(pts, (_docSelKey.currentContext?.findRenderObject() as RenderBox?)?.size ?? MediaQuery.sizeOf(context)) ?? (st.width * _hwpController.scrollZoom))
+              ? (await _resolveAutoMemoWidth(pts, (_memoLayerKey.currentContext?.findRenderObject() as RenderBox?)?.size ?? MediaQuery.sizeOf(context), scrollPage: slot.key, scrollRect: r) ?? (st.width * _hwpController.scrollZoom))
               : (st.width * _hwpController.scrollZoom)) / r.width,
       kind: st.tool,
     );
