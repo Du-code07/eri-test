@@ -376,7 +376,7 @@ class _GuideRunnerState extends State<_GuideRunner> with TickerProviderStateMixi
         ];
       case _GuideKind.docEdit:
         return [
-          _Step('edit', tr('편집 (PDF·EPUB·TXT·CBZ·PPT·엑셀 미지원)', 'Edit (Not for PDF/EPUB/TXT/CBZ/PPT/Excel)', '编辑（不支持 PDF·EPUB·TXT·CBZ·PPT·Excel）', '編集（PDF・EPUB・TXT・CBZ・PPT・Excel非対応）'),
+          _Step('edit', tr('편집 (PDF·EPUB·TXT·CBZ·PPT 미지원)', 'Edit (Not for PDF/EPUB/TXT/CBZ/PPT)', '编辑（不支持 PDF·EPUB·TXT·CBZ·PPT）', '編集（PDF・EPUB・TXT・CBZ・PPT非対応）'),
               tr('상단바의 편집 단추를 눌러 문서의 글자를 편집할 수 있어요', 'Tap Edit on the top bar to edit text in the document', '点击顶部栏的编辑按钮，可以编辑文档中的文字', '上部バーの編集ボタンを押して文書の文字を編集できます')),
           _Step('bold', tr('볼드체', 'Bold', '粗体', '太字'),
               tr('커서를 둔 상태에서 켜면 이후 치는 글자만 굵게 써지고, 이미 써진 글자는 길게 눌러 드래그해 고른 뒤 바꿀 수 있어요',

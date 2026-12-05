@@ -20,6 +20,8 @@ import '../services/outline_cache.dart';
 import '../widgets/outline_progress.dart';
 import '../widgets/text_select.dart';
 import '../services/docx_save_service.dart';
+import '../services/xlsx_edit_service.dart';
+import '../services/xlsx_formula_engine.dart';
 import '../services/page_snapshot_service.dart';
 import '../services/user_fonts.dart';
 import '../services/epub_validation.dart';
@@ -167,6 +169,16 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   bool get _isOfflineDocument => RegExp(r'\.(hwp|hwpx|docx|doc|txt|pptx|ppt|xlsx|xlsm|xls)$', caseSensitive: false).hasMatch(widget.filePath);
   bool get _isPresentation => RegExp(r'\.pptx?$', caseSensitive: false).hasMatch(widget.filePath);
   bool get _isSpreadsheet => RegExp(r'\.xls[xm]?$', caseSensitive: false).hasMatch(widget.filePath);
+  bool get _canXlsxEdit => RegExp(r'\.xls[xm]$', caseSensitive: false).hasMatch(widget.filePath) && !_docProtected;
+  bool _isXlsxEditMode = false;
+  bool _xlsxSaving = false;
+  bool _xlsxReloading = false;
+  XlsxWorkbookEditor? _xlsxEditor;
+  int _xlsxEditRow = 1;
+  int _xlsxEditCol = 1;
+  String _xlsxEditAddress = 'A1';
+  final TextEditingController _xlsxFormulaCtrl = TextEditingController();
+  final FocusNode _xlsxFormulaFocus = FocusNode();
   bool get _isHwpFile => RegExp(r'\.hwpx?$', caseSensitive: false).hasMatch(widget.filePath);
   bool get _isDocxFile => widget.filePath.toLowerCase().endsWith('.docx');
   String get _documentPositionPrefix {
@@ -1255,7 +1267,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           key: ValueKey('document:${widget.filePath}'),
           filePath: widget.filePath,
           controller: _hwpController,
-          editMode: _isHwpEditMode,
+          editMode: _isHwpEditMode || _isXlsxEditMode,
+          onSpreadsheetCellTap: _onXlsxCellTap,
           hasSelection: _hwpHasSelection,
           zoomed: (_epubZoomScale - 1.0).abs() > 0.03,
           onEditState: (st) {
@@ -4457,6 +4470,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   @override
   void dispose() {
     _hwpKbTimer?.cancel();
+    _xlsxFormulaCtrl.dispose();
+    _xlsxFormulaFocus.dispose();
     ToolbarLayout.current.removeListener(_onToolbarLayout);
     MemoTools.changed.removeListener(_onToolbarLayout);
     _outlineProgress.dispose();
@@ -5195,13 +5210,353 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
   }
 
+  // ── 엑셀(.xlsx/.xlsm) 셀·수식 편집 모드 ──
+  Future<void> _enterXlsxEditMode() async {
+    if (!_canXlsxEdit || _isXlsxEditMode) return;
+    final editor = await XlsxWorkbookEditor.openFile(widget.filePath);
+    if (!mounted) return;
+    if (editor == null) {
+      showAppToast(context, _tr('이 엑셀 파일은 편집할 수 없어요', 'This Excel file cannot be edited', '无法编辑此 Excel 文件', 'このExcelファイルは編集できません'));
+      return;
+    }
+    _xlsxEditor = editor;
+    _xlsxEditRow = 1;
+    _xlsxEditCol = 1;
+    _xlsxEditAddress = 'A1';
+    _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, 1, 1);
+    setState(() {
+      _findOpen = false;
+      _isXlsxEditMode = true;
+    });
+    await _hwpController.setEditMode(true);
+    await _hwpController.selectSpreadsheetCell('A1');
+  }
+
+  Future<void> _onXlsxCellTap(int sheet, int row, int col, String address) async {
+    if (!_isXlsxEditMode || _xlsxEditor == null) return;
+    if (_xlsxEditRow != row || _xlsxEditCol != col) {
+      await _applyXlsxCellEdit(reload: true, nextTarget: (sheet, row, col, address));
+      return;
+    }
+    setState(() {
+      _xlsxEditRow = row;
+      _xlsxEditCol = col;
+      _xlsxEditAddress = address;
+      _xlsxFormulaCtrl.text = _xlsxEditor!.getCellInputText(sheet, row, col);
+    });
+  }
+
+  Future<void> _applyXlsxCellEdit({bool reload = true, (int, int, int, String)? nextTarget}) async {
+    final editor = _xlsxEditor;
+    if (!_isXlsxEditMode || editor == null || _xlsxReloading) return;
+    final bool changed = editor.setCellInput(_docPage, _xlsxEditRow, _xlsxEditCol, _xlsxFormulaCtrl.text);
+    if (nextTarget != null) {
+      _xlsxEditRow = nextTarget.$2;
+      _xlsxEditCol = nextTarget.$3;
+      _xlsxEditAddress = nextTarget.$4;
+      _xlsxFormulaCtrl.text = editor.getCellInputText(nextTarget.$1, nextTarget.$2, nextTarget.$3);
+    } else {
+      _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+    }
+    if (mounted) setState(() {});
+    if (changed && reload) {
+      _xlsxReloading = true;
+      try {
+        await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxEditAddress);
+      } finally {
+        _xlsxReloading = false;
+      }
+    }
+  }
+
+  Future<void> _undoXlsxEdit() async {
+    final editor = _xlsxEditor;
+    if (editor == null || !editor.canUndo || _xlsxReloading) return;
+    editor.undo();
+    _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+    if (mounted) setState(() {});
+    _xlsxReloading = true;
+    try {
+      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxEditAddress);
+    } finally {
+      _xlsxReloading = false;
+    }
+  }
+
+  Future<void> _redoXlsxEdit() async {
+    final editor = _xlsxEditor;
+    if (editor == null || !editor.canRedo || _xlsxReloading) return;
+    editor.redo();
+    _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+    if (mounted) setState(() {});
+    _xlsxReloading = true;
+    try {
+      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxEditAddress);
+    } finally {
+      _xlsxReloading = false;
+    }
+  }
+
+  Future<void> _saveXlsxEdits() async {
+    final editor = _xlsxEditor;
+    if (!_isXlsxEditMode || editor == null || _xlsxSaving) return;
+    setState(() => _xlsxSaving = true);
+    try {
+      FocusManager.instance.primaryFocus?.unfocus();
+      final bool pendingChanged = editor.setCellInput(_docPage, _xlsxEditRow, _xlsxEditCol, _xlsxFormulaCtrl.text);
+      if (editor.dirty || pendingChanged) {
+        await editor.saveToFile(widget.filePath);
+        if (pendingChanged) {
+          await _hwpController.reloadSpreadsheetBytes(editor.exportBytes());
+        }
+      }
+      await _hwpController.setEditMode(false);
+      if (!mounted) return;
+      setState(() {
+        _isXlsxEditMode = false;
+        _xlsxEditor = null;
+      });
+      showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'));
+    } finally {
+      if (mounted) setState(() => _xlsxSaving = false);
+    }
+  }
+
+  Future<void> _cancelXlsxEditMode() async {
+    if (!_isXlsxEditMode) return;
+    final editor = _xlsxEditor;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final bool wasDirty = editor?.dirty ?? false;
+    await _hwpController.setEditMode(false);
+    if (wasDirty && editor != null) {
+      await _hwpController.reloadSpreadsheetBytes(editor.originalBytes);
+    }
+    if (!mounted) return;
+    setState(() {
+      _isXlsxEditMode = false;
+      _xlsxEditor = null;
+    });
+  }
+
+  Future<void> _showXlsxFunctionPicker() async {
+    final bool isKo = StorageService.appLangNotifier.value == 'ko';
+    String query = '';
+    final XlsxFuncInfo? picked = await showViewerDialog<XlsxFuncInfo>(
+      context,
+      (ctx) {
+        final bool compact = ViewerSheetScope.of(ctx);
+        final cs = Theme.of(ctx).colorScheme;
+        final Widget panel = viewerPanel(
+          ctx,
+          color: cs.surfaceContainerLow,
+          elevation: 0,
+          width: math.min(460, MediaQuery.sizeOf(ctx).width - 32),
+          maxHeight: compact ? MediaQuery.sizeOf(ctx).height * (2 / 3) : MediaQuery.sizeOf(ctx).height * 0.72,
+          child: StatefulBuilder(
+            builder: (ctx, setSheet) {
+              final q = query.trim().toLowerCase();
+              final filtered = q.isEmpty
+                  ? kXlsxFunctionCatalog
+                  : kXlsxFunctionCatalog.where((f) =>
+                      f.name.toLowerCase().contains(q) ||
+                      f.descKo.toLowerCase().contains(q) ||
+                      f.descEn.toLowerCase().contains(q) ||
+                      f.categoryKo.toLowerCase().contains(q) ||
+                      f.categoryEn.toLowerCase().contains(q)).toList();
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 16, 8),
+                    child: Text(_tr('함수 넣기', 'Insert Function', '插入函数', '関数を挿入'),
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: TextField(
+                      autofocus: false,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        hintText: _tr('함수 이름 검색 (예: SUM, IF, VLOOKUP)', 'Search function (e.g. SUM, IF)', '搜索函数（如 SUM, IF）', '関数を検索（例: SUM, IF）'),
+                        filled: true,
+                        fillColor: cs.surfaceContainerHighest,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      onChanged: (v) => setSheet(() => query = v),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      itemCount: filtered.length,
+                      itemBuilder: (ctx, idx) {
+                        final f = filtered[idx];
+                        final showCat = idx == 0 || filtered[idx - 1].categoryKo != f.categoryKo;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showCat)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                                child: Text(isKo ? f.categoryKo : f.categoryEn,
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.of(ctx))),
+                              ),
+                            ListTile(
+                              dense: true,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              title: Row(children: [
+                                Text(f.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(f.syntax,
+                                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, fontFamily: 'monospace'),
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                              ]),
+                              subtitle: Text(isKo ? f.descKo : f.descEn, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                              onTap: () => Navigator.of(ctx).pop(f),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+        return compact ? panel : Center(child: panel);
+      },
+    );
+    if (picked == null || !mounted) return;
+    final String cur = _xlsxFormulaCtrl.text;
+    final String insert = cur.trim().isEmpty ? '=${picked.name}(' : '${picked.name}(';
+    final sel = _xlsxFormulaCtrl.selection;
+    if (cur.trim().isEmpty || !sel.isValid) {
+      final next = cur.trim().isEmpty ? insert : '$cur$insert';
+      _xlsxFormulaCtrl.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: next.length));
+    } else {
+      final next = cur.replaceRange(sel.start, sel.end, insert);
+      _xlsxFormulaCtrl.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: sel.start + insert.length));
+    }
+    _xlsxFormulaFocus.requestFocus();
+  }
+
+  Widget _buildXlsxFormulaBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final editor = _xlsxEditor;
+    final bool isFormula = editor?.isFormulaCell(_docPage, _xlsxEditRow, _xlsxEditCol) ?? false;
+    final String preview = isFormula ? (editor?.getCellDisplayValue(_docPage, _xlsxEditRow, _xlsxEditCol) ?? '') : '';
+    return Material(
+      color: isDark ? cs.surfaceContainer : const Color(0xFFF6F7F9),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Row(
+              children: [
+                Container(
+                  constraints: const BoxConstraints(minWidth: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.of(context).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _xlsxEditAddress,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.of(context)),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _showXlsxFunctionPicker,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isDark ? cs.surfaceContainerHigh : Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: cs.outlineVariant),
+                    ),
+                    child: Text('fx', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, color: cs.onSurface)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _xlsxFormulaCtrl,
+                    focusNode: _xlsxFormulaFocus,
+                    textInputAction: TextInputAction.done,
+                    style: TextStyle(fontSize: 14, color: cs.onSurface),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: isDark ? cs.surfaceContainerHigh : Colors.white,
+                      hintText: _tr('값 또는 =수식 입력', 'Value or =formula', '输入值或 =公式', '値または =数式を入力'),
+                      hintStyle: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cs.outlineVariant)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cs.outlineVariant)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    ),
+                    onSubmitted: (_) => _applyXlsxCellEdit(),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.backspace_outlined, size: 19, color: cs.onSurfaceVariant),
+                  tooltip: _tr('셀 비우기', 'Clear cell', '清空单元格', 'セルをクリア'),
+                  onPressed: () {
+                    _xlsxFormulaCtrl.clear();
+                    unawaited(_applyXlsxCellEdit());
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.check_rounded, size: 22, color: AppColors.of(context)),
+                  tooltip: _tr('적용', 'Apply', '应用', '適用'),
+                  onPressed: () => _applyXlsxCellEdit(),
+                ),
+              ],
+            ),
+          ),
+          if (isFormula && preview.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 5),
+              child: Text(
+                '${_tr('계산 결과', 'Result', '计算结果', '計算結果')}: $preview',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
+        ],
+      ),
+    );
+  }
+
   /// Excel has a two-dimensional viewport. Do not wrap it in the book reader's
   /// InteractiveViewer, page-swipe recognizers, tap zones or annotation layers.
   Widget _buildSpreadsheetReader(bool isLandscape) {
     return PopScope(
-      canPop: !_findOpen,
+      canPop: !_findOpen && !_isXlsxEditMode,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _findOpen) _closeFind();
+        if (didPop) return;
+        if (_findOpen) {
+          _closeFind();
+        } else if (_isXlsxEditMode) {
+          unawaited(_cancelXlsxEditMode());
+        }
       },
       child: Scaffold(
         key: _scaffoldKey,
@@ -5218,6 +5573,48 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   onClose: _closeFind,
                   tr: _tr,
                 )
+              else if (_isXlsxEditMode)
+                Material(
+                  color: Colors.black87,
+                  child: SafeArea(
+                    bottom: false,
+                    child: SizedBox(
+                      height: 48,
+                      child: Row(children: [
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white, size: 21),
+                          tooltip: _tr('취소', 'Cancel', '取消', 'キャンセル'),
+                          onPressed: _xlsxSaving ? null : () => _cancelXlsxEditMode(),
+                        ),
+                        Expanded(
+                          child: Text(
+                            _tr('엑셀 편집', 'Edit Sheet', '编辑表格', 'シート編集'),
+                            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.undo_rounded, color: (_xlsxEditor?.canUndo ?? false) ? Colors.white : Colors.white38, size: 21),
+                          tooltip: _tr('되돌리기', 'Undo', '撤销', '元に戻す'),
+                          onPressed: (_xlsxEditor?.canUndo ?? false) && !_xlsxSaving ? _undoXlsxEdit : null,
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.redo_rounded, color: (_xlsxEditor?.canRedo ?? false) ? Colors.white : Colors.white38, size: 21),
+                          tooltip: _tr('다시 실행', 'Redo', '重做', 'やり直す'),
+                          onPressed: (_xlsxEditor?.canRedo ?? false) && !_xlsxSaving ? _redoXlsxEdit : null,
+                        ),
+                        TextButton(
+                          onPressed: _xlsxSaving ? null : _saveXlsxEdits,
+                          child: _xlsxSaving
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : Text(_tr('저장', 'Save', '保存', '保存'),
+                                  style: TextStyle(color: AppColors.signature, fontWeight: FontWeight.w800, fontSize: 15)),
+                        ),
+                        const SizedBox(width: 4),
+                      ]),
+                    ),
+                  ),
+                )
               else
                 Material(
                   color: Colors.black87,
@@ -5233,12 +5630,17 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                         Expanded(child: Text(widget.bookTitle,
                             style: const TextStyle(color: Colors.white, fontSize: 14),
                             overflow: TextOverflow.ellipsis, maxLines: 1)),
+                        if (_canXlsxEdit)
+                          IconButton(
+                            icon: const Icon(Icons.edit_note_rounded, color: Colors.white, size: 23),
+                            tooltip: _tr('편집', 'Edit', '编辑', '編集'),
+                            onPressed: _docPageCount > 0 ? _enterXlsxEditMode : null,
+                          ),
                         IconButton(
                           icon: const Icon(Icons.search, color: Colors.white, size: 21),
                           tooltip: _tr('파일 내 단어 검색', 'Find in File', '在文件中查找', 'ファイル内検索'),
                           onPressed: _docPageCount > 0 ? () => setState(() => _findOpen = true) : null,
                         ),
-                        // 엑셀은 끌어서 움직이면 되므로 뷰어 설정 없음
                         const SizedBox(width: 4),
                       ]),
                     ),
@@ -5250,10 +5652,26 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 child: SpreadsheetTabBar(
                   names: [for (final chapter in _chapters) chapter.title],
                   selectedIndex: _docPage,
-                  onSelected: (index) => _hwpController.selectSheet(index),
+                  onSelected: (index) async {
+                    if (_isXlsxEditMode && _xlsxEditor != null) {
+                      await _applyXlsxCellEdit(reload: false);
+                      await _hwpController.selectSheet(index);
+                      if (!mounted) return;
+                      setState(() {
+                        _xlsxEditRow = 1;
+                        _xlsxEditCol = 1;
+                        _xlsxEditAddress = 'A1';
+                        _xlsxFormulaCtrl.text = _xlsxEditor!.getCellInputText(index, 1, 1);
+                      });
+                      await _hwpController.selectSpreadsheetCell('A1');
+                    } else {
+                      await _hwpController.selectSheet(index);
+                    }
+                  },
                   atBottom: false,
                 ),
               ),
+              if (_isXlsxEditMode) _buildXlsxFormulaBar(context),
               Expanded(
                 child: AfterRouteTransition(
                   builder: (_) => UiUnscale(child: _buildDocumentViewer(isLandscape)),

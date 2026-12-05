@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'text_select.dart';
@@ -133,6 +134,14 @@ class HwpReaderController {
   Future<void> editUndo() async => _invoke?.call('editUndo', []);
   Future<void> editRedo() async => _invoke?.call('editRedo', []);
   Future<void> cancelEditSession() async => _invoke?.call('cancelEditSession', []);
+
+  /// 엑셀: 편집된 바이트를 현재 시트·스크롤·배율 그대로 다시 로드
+  Future<void> Function(Uint8List bytes, {String? selectCell})? _reloadSpreadsheet;
+  Future<void> reloadSpreadsheetBytes(Uint8List bytes, {String? selectCell}) async =>
+      _reloadSpreadsheet?.call(bytes, selectCell: selectCell);
+
+  /// 엑셀: 특정 셀 주소(예: 'B4') 강조 선택
+  Future<void> selectSpreadsheetCell(String? address) async => _invoke?.call('selectCell', [address]);
 
 
   /// PPT: 슬라이드 전체 그림(JPEG base64) — 글자가 그림으로만 된 슬라이드의 글자를 읽는 데 씀
@@ -299,6 +308,7 @@ class HwpViewer extends StatefulWidget {
   final bool hasSelection;
   final bool zoomed;
   final void Function(Map<String, Object?> state)? onEditState;
+  final void Function(int sheet, int row, int col, String address)? onSpreadsheetCellTap;
 
   const HwpViewer({
     super.key,
@@ -324,6 +334,7 @@ class HwpViewer extends StatefulWidget {
     this.hasSelection = false,
     this.zoomed = false,
     this.onEditState,
+    this.onSpreadsheetCellTap,
   });
 
   @override
@@ -410,6 +421,7 @@ class _HwpViewerState extends State<HwpViewer> {
     widget.controller._invoke = _navigate;
     widget.controller._query = _ask;
     widget.controller._setScrollLocked = _applyScrollLock;
+    widget.controller._reloadSpreadsheet = _reloadSpreadsheetBytes;
     _armTimeout();
   }
 
@@ -593,10 +605,55 @@ class _HwpViewerState extends State<HwpViewer> {
       case 'editState':
         widget.onEditState?.call(Map<String, Object?>.from(event));
         break;
+      case 'editCellTap':
+        if (_isSpreadsheet) {
+          final int sh = (event['sheet'] as num?)?.toInt() ?? 0;
+          final int r = (event['row'] as num?)?.toInt() ?? 1;
+          final int c = (event['col'] as num?)?.toInt() ?? 1;
+          final String addr = (event['address'] ?? 'A1').toString();
+          widget.onSpreadsheetCellTap?.call(sh, r, c, addr);
+        }
+        break;
       case 'error':
         _reportError(event['message'] ?? '$_format 문서를 표시하지 못했어요');
         break;
     }
+  }
+
+  /// 엑셀 편집 후 메모리 바이트로 현재 시트·스크롤·배율 유지하며 재렌더링
+  Future<void> _reloadSpreadsheetBytes(Uint8List bytes, {String? selectCell}) async {
+    if (_disposed || _failed || _web == null || !_isSpreadsheet) return;
+    final generation = ++_generation;
+    try {
+      String? curPos;
+      try {
+        final raw = await _ask('getState', []);
+        if (raw is Map) {
+          final int page = (raw['page'] as num?)?.toInt() ?? 0;
+          final vp = raw['viewport'] is Map ? raw['viewport'] as Map : null;
+          final int vx = ((vp?['x'] as num?)?.toDouble() ?? 0).round();
+          final int vy = ((vp?['y'] as num?)?.toDouble() ?? 0).round();
+          final double sc = ((raw['scale'] as num?)?.toDouble() ?? 1.0);
+          curPos = '$_spreadsheetFormat:$page:$vx:$vy:$sc';
+        }
+      } catch (_) {}
+      if (_disposed || _failed || generation != _generation) return;
+      final Map<String, Object?> opts = Map<String, Object?>.of(_options);
+      if (curPos != null) opts['position'] = curPos;
+      if (selectCell != null && selectCell.isNotEmpty) opts['selectCell'] = selectCell;
+      await _invoke('beginDocument', [bytes.length, opts]);
+      if (_disposed || _failed || generation != _generation) return;
+      int offset = 0;
+      while (offset < bytes.length && !_disposed && !_failed && generation == _generation) {
+        final int end = math.min(bytes.length, offset + _chunkBytes);
+        final chunk = Uint8List.sublistView(bytes, offset, end);
+        await _invoke('appendChunk', [offset, base64Encode(chunk)]);
+        offset = end;
+      }
+      if (!_disposed && !_failed && generation == _generation) {
+        await _invoke('openDocument', [null]);
+      }
+    } catch (_) {}
   }
 
   Future<void> _requestPassword(bool incorrect) async {
@@ -651,9 +708,11 @@ class _HwpViewerState extends State<HwpViewer> {
       oldWidget.controller._invoke = null;
       oldWidget.controller._query = null;
       oldWidget.controller._setScrollLocked = null;
+      oldWidget.controller._reloadSpreadsheet = null;
       widget.controller._invoke = _navigate;
       widget.controller._query = _ask;
       widget.controller._setScrollLocked = _applyScrollLock;
+      widget.controller._reloadSpreadsheet = _reloadSpreadsheetBytes;
     }
     if (_loaded &&
         (oldWidget.theme != widget.theme ||
@@ -695,6 +754,7 @@ class _HwpViewerState extends State<HwpViewer> {
     widget.controller._invoke = null;
     widget.controller._query = null;
     widget.controller._setScrollLocked = null;
+    widget.controller._reloadSpreadsheet = null;
     unawaited(_closeFile());
     // The platform view owns its controller and releases the WASM heap on close.
     _web = null;

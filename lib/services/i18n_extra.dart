@@ -549,7 +549,7 @@ class I18nExtra {
     'Hide or show all pen, highlighter and sticker notes on the page': ['Masquez ou affichez tous les traits, surlignages et autocollants', 'Скройте или покажите все записи ручкой, маркером и стикеры на странице', 'Oculta o muestra todos los trazos, resaltados y pegatinas de la página'],
     'Discard your memo changes without saving': ['Annulez vos modifications de notes sans enregistrer', 'Отмените изменения заметок без сохранения', 'Descarta los cambios de notas sin guardar'],
     'Save your notes and exit memo mode\n(Long-press the memo tool bar to change its position)': ['Enregistrez vos notes et quittez le mode notes\n(Appuyez longuement sur la barre pour la déplacer)', 'Сохраните заметки и выйдите из режима заметок\n(Удерживайте панель заметок для перемещения)', 'Guarda tus notas y sal del modo notas\n(Mantén pulsada la barra de notas para moverla)'],
-    'Edit (Not for PDF/EPUB/TXT/CBZ/PPT/Excel)': ['Modifier (HWP/Word uniquement)', 'Редактирование (Только HWP/Word)', 'Editar (Solo HWP/Word)'],
+    'Edit (Not for PDF/EPUB/TXT/CBZ/PPT)': ['Modifier (HWP/Word uniquement)', 'Редактирование (Только HWP/Word)', 'Editar (Solo HWP/Word)'],
     'Tap Edit on the top bar to edit text in the document': ['Touchez Modifier en haut pour éditer le texte du document', 'Нажмите «Редактировать» в верхней панели для правки текста документа', 'Pulsa Editar en la barra superior para modificar el texto del documento'],
     'Turn on at the cursor to type new text in bold, or long-press and drag to select existing text first': ['Activez au curseur pour écrire en gras, ou sélectionnez d\'abord le texte existant', 'Включите на курсоре для жирного ввода или выделите существующий текст', 'Actívalo en el cursor para escribir en negrita o selecciona texto existente primero'],
     'Turn on at the cursor to type in italic, or apply italic to dragged selection': ['Activez au curseur pour écrire en italique, ou appliquez à la sélection', 'Включите на курсоре для курсива или примените к выделению', 'Actívalo en el cursor para cursiva o aplícalo a la selección'],
@@ -604,6 +604,14 @@ class I18nExtra {
     'Added a Reset button to the top right of the Pin Groups sheet': ['Ajout d\'un bouton Réinitialiser en haut à droite de Épingler des groupes', 'Добавлена кнопка сброса в правом верхнем углу окна «Закрепить группы»', 'Se agregó un botón Restablecer arriba a la derecha en Fijar grupos'],
     'Capped the Pin Groups and group list sheets at two-thirds of screen height in Compact mode': ['Hauteur des panneaux Épingler des groupes et Liste des groupes limitée aux 2/3 de l\'écran en mode Compact', 'Высота окон «Закрепить группы» и списка групп ограничена до 2/3 экрана в компактном режиме', 'Se limitó la altura de Fijar grupos y la lista de grupos a 2/3 de la pantalla en modo Compacto'],
     'Updated Button Guide labels and EPUB page count display': ['Libellés du guide des boutons et affichage des pages EPUB mis à jour', 'Обновлены подписи в руководстве по кнопкам и отображение страниц EPUB', 'Se actualizaron las etiquetas de la guía de botones y el conteo de páginas EPUB'],
+    'Added Excel (.xlsx) cell editing and automatic formula calculation with 52 core functions': ['Ajout de l\'édition de cellules Excel (.xlsx) et du calcul automatique de 52 fonctions essentielles', 'Добавлено редактирование ячеек Excel (.xlsx) и автоматический расчёт 52 основных функций', 'Se agregó edición de celdas Excel (.xlsx) y cálculo automático de 52 funciones esenciales'],
+    'This Excel file cannot be edited': ['Ce fichier Excel ne peut pas être modifié', 'Этот файл Excel нельзя редактировать', 'Este archivo de Excel no se puede editar'],
+    'Insert Function': ['Insérer une fonction', 'Вставить функцию', 'Insertar función'],
+    'Search function (e.g. SUM, IF)': ['Rechercher une fonction (ex. SUM, IF)', 'Поиск функции (напр. SUM, IF)', 'Buscar función (ej. SUM, IF)'],
+    'Value or =formula': ['Valeur ou =formule', 'Значение или =формула', 'Valor o =fórmula'],
+    'Clear cell': ['Effacer la cellule', 'Очистить ячейку', 'Borrar celda'],
+    'Result': ['Résultat', 'Результат', 'Resultado'],
+    'Edit Sheet': ['Modifier la feuille', 'Правка листа', 'Editar hoja'],
   };
 
   /// 바뀌는 값(\$n 등)이 들어 있는 문구: [영어, 프랑스어, 러시아어, 스페인어]

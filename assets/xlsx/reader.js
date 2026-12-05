@@ -10,7 +10,7 @@ const host = document.getElementById('sheet');
 const MAX_BYTES = 256 * 1024 * 1024;
 let options = { format: 'xlsx', theme: 'white', position: null, progress: 0 };
 let incoming, received = 0, viewer, generation = 0, disposed = false;
-let loaded = false, opening = false, awaitingPassword = false;
+let loaded = false, opening = false, awaitingPassword = false, editMode = false;
 let events = [], flushing = false, navigation = Promise.resolve(), fontPromise;
 let locationTimer, resizeTimer, frameRequest = 0, desiredView, applyingView = false;
 let gesture = null, viewTask = Promise.resolve();
@@ -156,6 +156,7 @@ async function openDocument(password = null) {
     if (!Number.isSafeInteger(active.sheetCount) || active.sheetCount < 1) throw new Error('표시할 시트가 없어요');
     await restorePosition(options.position, options.progress);
     if (disposed || current !== generation) return false;
+    if (options.selectCell) { try { active.setSelection(String(options.selectCell)); } catch {} }
     awaitingPassword = false; incoming = null; received = 0; wipe(bytes);
     loaded = true;
     emit('loaded', { pageCount: active.sheetCount, chapters: active.sheetNames }); reportLocation();
@@ -226,6 +227,19 @@ function next() { return turnSheet(1); }
 function previous() { return turnSheet(-1); }
 function progress(value) { return enqueue(() => restorePosition(null, Math.max(0, Math.min(1, Number(value) || 0)))); }
 function highlightSelection() { viewer?.setSelectionColor('#ffc107'); }
+function setEditMode(enabled) {
+  editMode = !!enabled;
+  cancelPress();
+  if (!editMode) {
+    try { viewer?.setSelection(null); } catch {}
+  }
+}
+function selectCell(address) {
+  if (!viewer) return;
+  try {
+    viewer.setSelection(address ? String(address) : null);
+  } catch {}
+}
 
 // Connect v86's existing Find bar to all workbook sheets, including hidden ones.
 function search(text) {
@@ -366,13 +380,17 @@ host.addEventListener('pointerdown', event => {
   cancelPress();
   if (pointers.size === 1) {
     const x = event.clientX, y = event.clientY;
-    press = { id: event.pointerId, x, y, active: false, anchor: null, timer: setTimeout(() => {
-      if (!press || !viewer) return;
-      const cell = viewer.getCellAt(x, y);
-      if (!cell) { press = null; return; }
-      press.active = true; press.anchor = cell; selectRange(cell, cell);
-      emit('haptic', {});
-    }, 450) };
+    if (editMode) {
+      press = { id: event.pointerId, x, y, active: false, moved: false, anchor: null, timer: null };
+    } else {
+      press = { id: event.pointerId, x, y, active: false, moved: false, anchor: null, timer: setTimeout(() => {
+        if (!press || !viewer) return;
+        const cell = viewer.getCellAt(x, y);
+        if (!cell) { press = null; return; }
+        press.active = true; press.anchor = cell; selectRange(cell, cell);
+        emit('haptic', {});
+      }, 450) };
+    }
   }
 }, true);
 host.addEventListener('pointermove', event => {
@@ -383,7 +401,7 @@ host.addEventListener('pointermove', event => {
       if (cell) selectRange(press.anchor, cell);
       return;
     }
-    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelPress();
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) { press.moved = true; cancelPress(); }
   } else if (press) cancelPress();
   if (!pointers.has(event.pointerId) || !gesture || !viewer) return;
   event.preventDefault(); event.stopPropagation();
@@ -400,9 +418,19 @@ host.addEventListener('pointermove', event => {
 function endPointer(event) {
   if (press && press.id === event.pointerId) {
     const wasActive = press.active;
+    const wasMoved = press.moved;
+    const tapX = event.clientX, tapY = event.clientY;
     cancelPress();
-    // 짧게 한 번 누르면 길게 눌러 골라 둔 칸(파란 테두리)을 지움
-    if (!wasActive && event.type === 'pointerup' && pointers.size === 1) {
+    if (editMode && !wasMoved && event.type === 'pointerup' && pointers.size === 1) {
+      try {
+        const cell = viewer?.getCellAt(tapX, tapY);
+        if (cell && cell.row >= 1 && cell.col >= 1) {
+          selectRange(cell, cell);
+          emit('editCellTap', { sheet: viewer.sheetIndex, row: cell.row, col: cell.col, address: cellAddress(cell.row, cell.col) });
+        }
+      } catch {}
+    } else if (!wasActive && event.type === 'pointerup' && pointers.size === 1) {
+      // 짧게 한 번 누르면 길게 눌러 골라 둔 칸(파란 테두리)을 지움
       try {
         if (viewer?.selectionState) { viewer.setSelection(null); emit('selectionCleared', {}); }
       } catch {}
@@ -441,7 +469,7 @@ function destroy() {
   closeViewer(); wipe(incoming); incoming = null; received = 0; events = [];
 }
 window.freaderXlsx = { beginDocument, appendChunk, openDocument, configure, display, next, previous, progress, highlightSelection, destroy,
-  search, showSearchResult, clearSearch, selectSheet, zoomBy, resetZoom, selectAllCells,
+  search, showSearchResult, clearSearch, selectSheet, zoomBy, resetZoom, selectAllCells, setEditMode, selectCell,
   getState: () => ({ ready: !disposed, loaded, page: viewer?.sheetIndex || 0, count: viewer?.sheetCount || 0,
     sheets: viewer?.sheetNames || [], viewport: viewer?.getViewportOffset() || { x: 0, y: 0 }, scale: viewer?.getScale() || 1,
     received, awaitingPassword, format: options.format, maxBytes: MAX_BYTES }) };

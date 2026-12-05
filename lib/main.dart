@@ -1196,6 +1196,10 @@ class _BookshelfScreenState extends State<BookshelfScreen> with TickerProviderSt
       final cs = Theme.of(context).colorScheme;
       final Color sig = AppColors.of(context);
       final List<String> notes = [
+        _tr('엑셀(.xlsx) 셀 편집과 52개 핵심 함수(SUM·IF·VLOOKUP 등) 자동 계산 기능 추가',
+            'Added Excel (.xlsx) cell editing and automatic formula calculation with 52 core functions',
+            '新增 Excel (.xlsx) 单元格编辑与 52 个常用函数自动计算功能',
+            'Excel(.xlsx)のセル編集と52種類の主要関数の自動計算機能を追加'),
         _tr('한글·워드 확대 상태에서 오른쪽으로 이동 시 글 끝부분이 잘리지 않도록 수정',
             'Fixed right-edge clipping when panning zoomed HWP and Word documents',
             '修复缩放 HWP 和 Word 文档后向右滑动时文字边缘被裁切的问题',
