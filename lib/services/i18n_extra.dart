@@ -616,6 +616,8 @@ class I18nExtra {
     'Align left': ['Aligner à gauche', 'По левому краю', 'Alinear a la izquierda'],
     'Align center': ['Centrer', 'По центру', 'Centrar'],
     'Align right': ['Aligner à droite', 'По правому краю', 'Alinear a la derecha'],
+    'Could not apply formula; reverted to previous state': ['Impossible d\'appliquer la formule ; retour à l\'état précédent', 'Не удалось применить формулу; возврат к предыдущему состоянию', 'No se pudo aplicar la fórmula; se restauró el estado anterior'],
+    'Could not apply format; reverted to previous state': ['Impossible d\'appliquer le format ; retour à l\'état précédent', 'Не удалось применить формат; возврат к предыдущему состоянию', 'No se pudo aplicar el formato; se restauró el estado anterior'],
   };
 
   /// 바뀌는 값(\$n 등)이 들어 있는 문구: [영어, 프랑스어, 러시아어, 스페인어]

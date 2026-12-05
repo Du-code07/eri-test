@@ -60,10 +60,14 @@ function closeViewer() {
 function beginDocument(length, config = {}) {
   if (disposed) throw new Error('뷰어가 종료됐어요');
   if (!Number.isSafeInteger(length) || length < 1 || length > MAX_BYTES) throw new Error('열 수 있는 문서 크기는 256MB 이하예요');
-  generation++; closeViewer(); wipe(incoming);
+  const isReload = config.reload === true && loaded && !!viewer;
+  generation++;
+  if (!isReload) closeViewer();
+  wipe(incoming);
   incoming = new Uint8Array(length); received = 0;
   opening = false; awaitingPassword = false; navigation = Promise.resolve();
-  options = { format: 'xlsx', theme: 'white', position: null, progress: 0, ...config };
+  options = { format: 'xlsx', theme: 'white', position: null, progress: 0, reload: false, ...config };
+  options.reload = isReload;
   configure(options);
 }
 function appendChunk(offset, encoded) {
@@ -118,7 +122,9 @@ async function restorePosition(position, progress = 0) {
 async function openDocument(password = null) {
   if (opening || disposed) return false;
   const current = generation, bytes = incoming;
+  const isReload = options.reload === true && loaded && !!viewer;
   opening = true;
+  let candidate = null, candidateCanvas = null;
   try {
     if (!bytes || received !== bytes.length) throw new Error('문서 데이터를 모두 받지 못했어요');
     await loadFonts();
@@ -129,17 +135,19 @@ async function openDocument(password = null) {
       if (performance.now() - start > 15000) throw new Error('엑셀 화면 크기를 확인하지 못했어요');
       await new Promise(resolve => setTimeout(resolve, 30));
     }
-    closeViewer();
+    if (!isReload) closeViewer();
     const canvas = document.createElement('canvas');
+    candidateCanvas = canvas;
     canvas.style.width = `${host.clientWidth}px`; canvas.style.height = `${host.clientHeight}px`;
+    if (isReload) {
+      canvas.style.position = 'absolute'; canvas.style.left = '0'; canvas.style.top = '0';
+      canvas.style.opacity = '0'; canvas.style.pointerEvents = 'none';
+    }
     host.appendChild(canvas);
     const active = new XlsxSheetViewer(canvas, {
       legacyXls, math, chartEx, threeD, tiff, mode: 'main',
       useGoogleFonts: false, cjkFallback: 'kr', password: password ?? undefined,
       workerTimeoutMs: 240000, resizable: false, showScrollbars: true,
-      // Logical grid bounds only: sparse axes and viewport painting do not
-      // allocate these empty cells. Keep long overflowing text and content
-      // beyond the saved used range reachable in every worksheet.
       minRows: options.format === 'xls' ? 65536 : 1048576,
       minCols: options.format === 'xls' ? 256 : 16384,
       marginRows: 0, marginCols: 0,
@@ -147,22 +155,43 @@ async function openDocument(password = null) {
       resourceLimits: { maxArchiveEntryBytes: 128 * 1024 * 1024, maxTotalInflatedBytes: 512 * 1024 * 1024, maxArchiveEntries: 20000 },
       imageResources: { decodedByteBudget: 64 * 1024 * 1024, strategy: 'adaptive', resolution: 'display' },
       onViewportChange: scheduleLocation, onScaleChange: scheduleLocation,
-      onError: error => { if (loaded && !disposed && current === generation) fail(error); },
+      onError: error => { if (loaded && !disposed && current === generation && viewer === active) fail(error); },
     });
-    viewer = active;
+    candidate = active;
     await active.load(bytes.buffer);
     password = null;
-    if (disposed || current !== generation) { active.destroy(); return false; }
+    if (disposed || current !== generation) { active.destroy(); canvas.remove(); return false; }
     if (!Number.isSafeInteger(active.sheetCount) || active.sheetCount < 1) throw new Error('표시할 시트가 없어요');
+    const prevViewer = isReload ? viewer : null;
+    viewer = active;
     await restorePosition(options.position, options.progress);
-    if (disposed || current !== generation) return false;
+    if (disposed || current !== generation) {
+      active.destroy(); canvas.remove();
+      if (prevViewer) viewer = prevViewer;
+      return false;
+    }
     if (options.selectCell) { try { active.setSelection(String(options.selectCell)); } catch {} }
+    if (isReload) {
+      try { prevViewer?.destroy(); } catch {}
+      for (const child of [...host.children]) {
+        if (child !== canvas) child.remove();
+      }
+      canvas.style.position = ''; canvas.style.left = ''; canvas.style.top = '';
+      canvas.style.opacity = ''; canvas.style.pointerEvents = '';
+    }
     awaitingPassword = false; incoming = null; received = 0; wipe(bytes);
     loaded = true;
     emit('loaded', { pageCount: active.sheetCount, chapters: active.sheetNames }); reportLocation();
     return true;
   } catch (error) {
     if (disposed || current !== generation) return false;
+    if (isReload) {
+      try { candidate?.destroy(); } catch {}
+      try { candidateCanvas?.remove(); } catch {}
+      wipe(incoming); incoming = null; received = 0;
+      emit('reloadError', { message: errorMessage(error) });
+      return false;
+    }
     closeViewer();
     if (error?.code === 'encrypted' || error?.code === 'invalid-password') {
       awaitingPassword = true; emit('password', { incorrect: error.code === 'invalid-password' }); return false;

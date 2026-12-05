@@ -135,10 +135,10 @@ class HwpReaderController {
   Future<void> editRedo() async => _invoke?.call('editRedo', []);
   Future<void> cancelEditSession() async => _invoke?.call('cancelEditSession', []);
 
-  /// 엑셀: 편집된 바이트를 현재 시트·스크롤·배율 그대로 다시 로드
-  Future<void> Function(Uint8List bytes, {String? selectCell})? _reloadSpreadsheet;
-  Future<void> reloadSpreadsheetBytes(Uint8List bytes, {String? selectCell}) async =>
-      _reloadSpreadsheet?.call(bytes, selectCell: selectCell);
+  /// 엑셀: 편집된 바이트를 현재 시트·스크롤·배율 그대로 다시 로드 (실패 시 false 반환, 기존 화면 유지)
+  Future<bool> Function(Uint8List bytes, {String? selectCell})? _reloadSpreadsheet;
+  Future<bool> reloadSpreadsheetBytes(Uint8List bytes, {String? selectCell}) async =>
+      await _reloadSpreadsheet?.call(bytes, selectCell: selectCell) ?? false;
 
   /// 엑셀: 특정 셀 주소(예: 'B4') 강조 선택
   Future<void> selectSpreadsheetCell(String? address) async => _invoke?.call('selectCell', [address]);
@@ -614,15 +614,18 @@ class _HwpViewerState extends State<HwpViewer> {
           widget.onSpreadsheetCellTap?.call(sh, r, c, addr);
         }
         break;
+      case 'reloadError':
+        // 편집 리로드 실패는 기존 시트를 유지하고 호출 측에서 안전하게 되돌림
+        break;
       case 'error':
         _reportError(event['message'] ?? '$_format 문서를 표시하지 못했어요');
         break;
     }
   }
 
-  /// 엑셀 편집 후 메모리 바이트로 현재 시트·스크롤·배율 유지하며 재렌더링
-  Future<void> _reloadSpreadsheetBytes(Uint8List bytes, {String? selectCell}) async {
-    if (_disposed || _failed || _web == null || !_isSpreadsheet) return;
+  /// 엑셀 편집 후 메모리 바이트로 현재 시트·스크롤·배율 유지하며 재렌더링 (실패 시 기존 화면 유지하고 false 반환)
+  Future<bool> _reloadSpreadsheetBytes(Uint8List bytes, {String? selectCell}) async {
+    if (_disposed || _failed || _web == null || !_isSpreadsheet) return false;
     final generation = ++_generation;
     try {
       String? curPos;
@@ -637,23 +640,28 @@ class _HwpViewerState extends State<HwpViewer> {
           curPos = '$_spreadsheetFormat:$page:$vx:$vy:$sc';
         }
       } catch (_) {}
-      if (_disposed || _failed || generation != _generation) return;
+      if (_disposed || _failed || generation != _generation) return false;
       final Map<String, Object?> opts = Map<String, Object?>.of(_options);
+      opts['reload'] = true;
       if (curPos != null) opts['position'] = curPos;
       if (selectCell != null && selectCell.isNotEmpty) opts['selectCell'] = selectCell;
-      await _invoke('beginDocument', [bytes.length, opts]);
-      if (_disposed || _failed || generation != _generation) return;
+      await _ask('beginDocument', [bytes.length, opts]);
+      if (_disposed || _failed || generation != _generation) return false;
       int offset = 0;
       while (offset < bytes.length && !_disposed && !_failed && generation == _generation) {
         final int end = (offset + _chunkBytes < bytes.length) ? offset + _chunkBytes : bytes.length;
         final chunk = Uint8List.sublistView(bytes, offset, end);
-        await _invoke('appendChunk', [offset, base64Encode(chunk)]);
+        await _ask('appendChunk', [offset, base64Encode(chunk)]);
         offset = end;
       }
       if (!_disposed && !_failed && generation == _generation) {
-        await _invoke('openDocument', [null]);
+        final res = await _ask('openDocument', [null]);
+        return res == true;
       }
-    } catch (_) {}
+      return false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _requestPassword(bool incorrect) async {

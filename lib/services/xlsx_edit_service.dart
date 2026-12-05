@@ -904,8 +904,10 @@ class XlsxWorkbookEditor {
         attrs.add(XmlAttribute(XmlName('t'), 'b'));
         children.add(XmlElement(qName('v'), [], [XmlText(cell.value.boolVal ? '1' : '0')]));
       } else if (cell.value.isErr) {
+        const validErrs = {'#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A'};
+        final errCode = validErrs.contains(cell.value.strVal) ? cell.value.strVal : '#VALUE!';
         attrs.add(XmlAttribute(XmlName('t'), 'e'));
-        children.add(XmlElement(qName('v'), [], [XmlText(cell.value.strVal)]));
+        children.add(XmlElement(qName('v'), [], [XmlText(errCode)]));
       } else if (cell.value.isStr) {
         attrs.add(XmlAttribute(XmlName('t'), 'str'));
         children.add(XmlElement(qName('v'), [], [XmlText(cell.value.strVal)]));
@@ -917,8 +919,10 @@ class XlsxWorkbookEditor {
         attrs.add(XmlAttribute(XmlName('t'), 'b'));
         children.add(XmlElement(qName('v'), [], [XmlText(cell.value.boolVal ? '1' : '0')]));
       } else if (cell.value.isErr) {
+        const validErrs = {'#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A'};
+        final errCode = validErrs.contains(cell.value.strVal) ? cell.value.strVal : '#VALUE!';
         attrs.add(XmlAttribute(XmlName('t'), 'e'));
-        children.add(XmlElement(qName('v'), [], [XmlText(cell.value.strVal)]));
+        children.add(XmlElement(qName('v'), [], [XmlText(errCode)]));
       } else if (cell.value.isStr && cell.value.strVal.isNotEmpty) {
         attrs.add(XmlAttribute(XmlName('t'), 'inlineStr'));
         final List<XmlAttribute> tAttrs = cell.value.strVal.startsWith(' ') || cell.value.strVal.endsWith(' ')

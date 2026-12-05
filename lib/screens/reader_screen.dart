@@ -5323,7 +5323,14 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (changed && reload) {
       _xlsxReloading = true;
       try {
-        await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
+        final bool ok = await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
+        if (!ok && mounted) {
+          editor.undo();
+          _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+          _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
+          setState(() {});
+          showAppToast(context, _tr('수식을 적용할 수 없어 이전 상태로 되돌렸어요', 'Could not apply formula; reverted to previous state', '无法应用公式，已恢复为之前的状态', '数式を適用できなかったため元に戻しました'));
+        }
       } finally {
         _xlsxReloading = false;
       }
@@ -5361,7 +5368,13 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (mounted) setState(() {});
     _xlsxReloading = true;
     try {
-      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
+      final bool ok = await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
+      if (!ok && mounted) {
+        editor.undo();
+        _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
+        setState(() {});
+        showAppToast(context, _tr('서식을 적용할 수 없어 이전 상태로 되돌렸어요', 'Could not apply format; reverted to previous state', '无法应用格式，已恢复为之前的状态', '書式を適用できなかったため元に戻しました'));
+      }
     } finally {
       _xlsxReloading = false;
     }
