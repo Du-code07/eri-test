@@ -177,6 +177,15 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   int _xlsxEditRow = 1;
   int _xlsxEditCol = 1;
   String _xlsxEditAddress = 'A1';
+  String _xlsxSelectionRange = 'A1';
+  bool _xlsxBold = false;
+  bool _xlsxItalic = false;
+  bool _xlsxUnderline = false;
+  int _xlsxFontSizePt = 11;
+  Color _xlsxTextColor = const Color(0xFF000000);
+  Color? _xlsxBgColor;
+  String _xlsxAlign = '';
+  String? _xlsxSubPanel; // 'size' | 'color' | 'bg' | null
   final TextEditingController _xlsxFormulaCtrl = TextEditingController();
   final FocusNode _xlsxFormulaFocus = FocusNode();
   bool get _isHwpFile => RegExp(r'\.hwpx?$', caseSensitive: false).hasMatch(widget.filePath);
@@ -5210,7 +5219,38 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
   }
 
-  // ── 엑셀(.xlsx/.xlsm) 셀·수식 편집 모드 ──
+  // ── 엑셀(.xlsx/.xlsm) 셀·수식·서식 편집 모드 ──
+  static const List<int> _xlsxFontSizeOptions = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36];
+  static const List<Color> _xlsxFillColorOptions = [
+    Color(0xFFFFF9C4),
+    Color(0xFFFFE0B2),
+    Color(0xFFFFCDD2),
+    Color(0xFFC8E6C9),
+    Color(0xFFBBDEFB),
+    Color(0xFFE1BEE7),
+    Color(0xFFE0E0E0),
+    Color(0xFFF5F5F5),
+  ];
+
+  void _syncXlsxFormatState(int sheetIdx, int row, int col) {
+    final editor = _xlsxEditor;
+    if (editor == null) return;
+    final fmt = editor.getCellFormat(sheetIdx, row, col);
+    _xlsxBold = fmt.bold;
+    _xlsxItalic = fmt.italic;
+    _xlsxUnderline = fmt.underline;
+    _xlsxFontSizePt = fmt.fontSizePt;
+    _xlsxAlign = fmt.align;
+    _xlsxTextColor = _parseHexColor(fmt.textColorHex) ?? const Color(0xFF000000);
+    _xlsxBgColor = _parseHexColor(fmt.bgColorHex);
+  }
+
+  Color? _parseHexColor(String? hex) {
+    if (hex == null || !hex.startsWith('#') || hex.length != 7) return null;
+    final v = int.tryParse(hex.substring(1), radix: 16);
+    return v == null ? null : Color(0xFF000000 | v);
+  }
+
   Future<void> _enterXlsxEditMode() async {
     if (!_canXlsxEdit || _isXlsxEditMode) return;
     final editor = await XlsxWorkbookEditor.openFile(widget.filePath);
@@ -5220,33 +5260,51 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       return;
     }
     _xlsxEditor = editor;
-    _xlsxEditRow = 1;
-    _xlsxEditCol = 1;
-    _xlsxEditAddress = 'A1';
-    _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, 1, 1);
+    final resolved = editor.resolveSelection(_docPage, 1, 1);
+    _xlsxEditRow = resolved.$1;
+    _xlsxEditCol = resolved.$2;
+    _xlsxEditAddress = resolved.$3;
+    _xlsxSelectionRange = resolved.$4;
+    _xlsxSubPanel = null;
+    _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+    _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
     setState(() {
       _findOpen = false;
       _isXlsxEditMode = true;
     });
     await _hwpController.setEditMode(true);
-    await _hwpController.selectSpreadsheetCell('A1');
+    await _hwpController.selectSpreadsheetCell(_xlsxSelectionRange);
   }
 
   Future<void> _onXlsxCellTap(int sheet, int row, int col, String address) async {
-    if (!_isXlsxEditMode || _xlsxEditor == null) return;
-    if (_xlsxEditRow != row || _xlsxEditCol != col) {
-      await _applyXlsxCellEdit(reload: true, nextTarget: (sheet, row, col, address));
+    final editor = _xlsxEditor;
+    if (!_isXlsxEditMode || editor == null) return;
+    final resolved = editor.resolveSelection(sheet, row, col);
+    final int targetRow = resolved.$1;
+    final int targetCol = resolved.$2;
+    final String targetLabel = resolved.$3;
+    final String targetRange = resolved.$4;
+
+    // 병합된 셀이면 전체 병합 범위가 선택되도록 캔버스 선택 영역 즉시 갱신
+    if (targetRange != address) {
+      unawaited(_hwpController.selectSpreadsheetCell(targetRange));
+    }
+
+    if (_xlsxEditRow != targetRow || _xlsxEditCol != targetCol) {
+      await _applyXlsxCellEdit(reload: true, nextTarget: (sheet, targetRow, targetCol, targetLabel, targetRange));
       return;
     }
     setState(() {
-      _xlsxEditRow = row;
-      _xlsxEditCol = col;
-      _xlsxEditAddress = address;
-      _xlsxFormulaCtrl.text = _xlsxEditor!.getCellInputText(sheet, row, col);
+      _xlsxEditRow = targetRow;
+      _xlsxEditCol = targetCol;
+      _xlsxEditAddress = targetLabel;
+      _xlsxSelectionRange = targetRange;
+      _xlsxFormulaCtrl.text = editor.getCellInputText(sheet, targetRow, targetCol);
+      _syncXlsxFormatState(sheet, targetRow, targetCol);
     });
   }
 
-  Future<void> _applyXlsxCellEdit({bool reload = true, (int, int, int, String)? nextTarget}) async {
+  Future<void> _applyXlsxCellEdit({bool reload = true, (int, int, int, String, String)? nextTarget}) async {
     final editor = _xlsxEditor;
     if (!_isXlsxEditMode || editor == null || _xlsxReloading) return;
     final bool changed = editor.setCellInput(_docPage, _xlsxEditRow, _xlsxEditCol, _xlsxFormulaCtrl.text);
@@ -5254,18 +5312,58 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       _xlsxEditRow = nextTarget.$2;
       _xlsxEditCol = nextTarget.$3;
       _xlsxEditAddress = nextTarget.$4;
+      _xlsxSelectionRange = nextTarget.$5;
       _xlsxFormulaCtrl.text = editor.getCellInputText(nextTarget.$1, nextTarget.$2, nextTarget.$3);
+      _syncXlsxFormatState(nextTarget.$1, nextTarget.$2, nextTarget.$3);
     } else {
       _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+      _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
     }
     if (mounted) setState(() {});
     if (changed && reload) {
       _xlsxReloading = true;
       try {
-        await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxEditAddress);
+        await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
       } finally {
         _xlsxReloading = false;
       }
+    }
+  }
+
+  Future<void> _applyXlsxCellFormat({
+    bool? bold,
+    bool? italic,
+    bool? underline,
+    int? fontSizePt,
+    String? textColorHex,
+    String? bgColorHex,
+    bool clearBg = false,
+    String? align,
+  }) async {
+    final editor = _xlsxEditor;
+    if (!_isXlsxEditMode || editor == null || _xlsxReloading) return;
+    // 입력줄에 아직 반영 안 된 텍스트가 있으면 먼저 반영
+    editor.setCellInput(_docPage, _xlsxEditRow, _xlsxEditCol, _xlsxFormulaCtrl.text);
+    editor.setCellFormat(
+      _docPage,
+      _xlsxEditRow,
+      _xlsxEditCol,
+      bold: bold,
+      italic: italic,
+      underline: underline,
+      fontSizePt: fontSizePt,
+      textColorHex: textColorHex,
+      bgColorHex: bgColorHex,
+      clearBg: clearBg,
+      align: align,
+    );
+    _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
+    if (mounted) setState(() {});
+    _xlsxReloading = true;
+    try {
+      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
+    } finally {
+      _xlsxReloading = false;
     }
   }
 
@@ -5274,10 +5372,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (editor == null || !editor.canUndo || _xlsxReloading) return;
     editor.undo();
     _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+    _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
     if (mounted) setState(() {});
     _xlsxReloading = true;
     try {
-      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxEditAddress);
+      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
     } finally {
       _xlsxReloading = false;
     }
@@ -5288,10 +5387,11 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     if (editor == null || !editor.canRedo || _xlsxReloading) return;
     editor.redo();
     _xlsxFormulaCtrl.text = editor.getCellInputText(_docPage, _xlsxEditRow, _xlsxEditCol);
+    _syncXlsxFormatState(_docPage, _xlsxEditRow, _xlsxEditCol);
     if (mounted) setState(() {});
     _xlsxReloading = true;
     try {
-      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxEditAddress);
+      await _hwpController.reloadSpreadsheetBytes(editor.exportBytes(), selectCell: _xlsxSelectionRange);
     } finally {
       _xlsxReloading = false;
     }
@@ -5315,6 +5415,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
       setState(() {
         _isXlsxEditMode = false;
         _xlsxEditor = null;
+        _xlsxSubPanel = null;
       });
       showAppToast(context, _tr('저장', 'Saved', '已保存', '保存'));
     } finally {
@@ -5335,6 +5436,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     setState(() {
       _isXlsxEditMode = false;
       _xlsxEditor = null;
+      _xlsxSubPanel = null;
     });
   }
 
@@ -5453,6 +5555,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     final editor = _xlsxEditor;
     final bool isFormula = editor?.isFormulaCell(_docPage, _xlsxEditRow, _xlsxEditCol) ?? false;
     final String preview = isFormula ? (editor?.getCellDisplayValue(_docPage, _xlsxEditRow, _xlsxEditCol) ?? '') : '';
+    final String badgeText = _xlsxSelectionRange.contains(':') ? _xlsxSelectionRange : _xlsxEditAddress;
     return Material(
       color: isDark ? cs.surfaceContainer : const Color(0xFFF6F7F9),
       child: Column(
@@ -5461,18 +5564,20 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                // 셀 번호 배지 (시그니처 색 대신 무채색 검은 글씨)
                 Container(
                   constraints: const BoxConstraints(minWidth: 44),
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColors.of(context).withValues(alpha: 0.14),
+                    color: isDark ? cs.surfaceContainerHighest : const Color(0xFFE9EBEF),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    _xlsxEditAddress,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.of(context)),
+                    badgeText,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: cs.onSurface),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -5494,7 +5599,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                   child: TextField(
                     controller: _xlsxFormulaCtrl,
                     focusNode: _xlsxFormulaFocus,
-                    textInputAction: TextInputAction.done,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 1,
+                    maxLines: 4,
                     style: TextStyle(fontSize: 14, color: cs.onSurface),
                     decoration: InputDecoration(
                       isDense: true,
@@ -5506,7 +5613,6 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: cs.outlineVariant)),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     ),
-                    onSubmitted: (_) => _applyXlsxCellEdit(),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -5521,7 +5627,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.check_rounded, size: 22, color: AppColors.of(context)),
+                  icon: Icon(Icons.check_rounded, size: 22, color: cs.onSurface),
                   tooltip: _tr('적용', 'Apply', '应用', '適用'),
                   onPressed: () => _applyXlsxCellEdit(),
                 ),
@@ -5537,6 +5643,247 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
+        ],
+      ),
+    );
+  }
+
+  /// 엑셀 서식 편집 도구 막대 (볼드·기울임·밑줄·글자 크기·글자 색·배경 색·정렬)
+  Widget _buildXlsxFormatBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    Widget fmtBtn({required Widget icon, required String tooltip, required bool active, required VoidCallback onTap}) {
+      return Tooltip(
+        message: tooltip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            width: 36,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? AppColors.of(context).withValues(alpha: 0.18) : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: icon,
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: isDark ? cs.surfaceContainerLow : Colors.white,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 42,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  fmtBtn(
+                    icon: Icon(Icons.format_bold_rounded, size: 20, color: _xlsxBold ? AppColors.of(context) : cs.onSurface),
+                    tooltip: _tr('볼드체', 'Bold', '粗体', '太字'),
+                    active: _xlsxBold,
+                    onTap: () {
+                      setState(() => _xlsxSubPanel = null);
+                      unawaited(_applyXlsxCellFormat(bold: !_xlsxBold));
+                    },
+                  ),
+                  fmtBtn(
+                    icon: Icon(Icons.format_italic_rounded, size: 20, color: _xlsxItalic ? AppColors.of(context) : cs.onSurface),
+                    tooltip: _tr('기울임', 'Italic', '斜体', '斜体'),
+                    active: _xlsxItalic,
+                    onTap: () {
+                      setState(() => _xlsxSubPanel = null);
+                      unawaited(_applyXlsxCellFormat(italic: !_xlsxItalic));
+                    },
+                  ),
+                  fmtBtn(
+                    icon: Icon(Icons.format_underlined_rounded, size: 20, color: _xlsxUnderline ? AppColors.of(context) : cs.onSurface),
+                    tooltip: _tr('밑줄', 'Underline', '下划线', '下線'),
+                    active: _xlsxUnderline,
+                    onTap: () {
+                      setState(() => _xlsxSubPanel = null);
+                      unawaited(_applyXlsxCellFormat(underline: !_xlsxUnderline));
+                    },
+                  ),
+                  const SizedBox(width: 2),
+                  fmtBtn(
+                    icon: Text('$_xlsxFontSizePt', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _xlsxSubPanel == 'size' ? AppColors.of(context) : cs.onSurface)),
+                    tooltip: _tr('글자 크기', 'Font size', '字号', '文字サイズ'),
+                    active: _xlsxSubPanel == 'size',
+                    onTap: () => setState(() => _xlsxSubPanel = _xlsxSubPanel == 'size' ? null : 'size'),
+                  ),
+                  fmtBtn(
+                    icon: _hwpTextColorBarIcon(cs.onSurface, _xlsxTextColor),
+                    tooltip: _tr('글자 색', 'Text color', '文字颜色', '文字色'),
+                    active: _xlsxSubPanel == 'color',
+                    onTap: () => setState(() => _xlsxSubPanel = _xlsxSubPanel == 'color' ? null : 'color'),
+                  ),
+                  fmtBtn(
+                    icon: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.format_color_fill_rounded, size: 17, color: cs.onSurface),
+                        Container(
+                          width: 16,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: _xlsxBgColor ?? Colors.transparent,
+                            border: _xlsxBgColor == null ? Border.all(color: cs.outlineVariant, width: 0.7) : null,
+                            borderRadius: BorderRadius.circular(1),
+                          ),
+                        ),
+                      ],
+                    ),
+                    tooltip: _tr('배경 색', 'Fill color', '背景色', '背景色'),
+                    active: _xlsxSubPanel == 'bg',
+                    onTap: () => setState(() => _xlsxSubPanel = _xlsxSubPanel == 'bg' ? null : 'bg'),
+                  ),
+                  VerticalDivider(width: 14, indent: 10, endIndent: 10, color: cs.outlineVariant),
+                  fmtBtn(
+                    icon: Icon(Icons.format_align_left_rounded, size: 19, color: _xlsxAlign == 'left' ? AppColors.of(context) : cs.onSurface),
+                    tooltip: _tr('왼쪽 정렬', 'Align left', '左对齐', '左揃え'),
+                    active: _xlsxAlign == 'left',
+                    onTap: () {
+                      setState(() => _xlsxSubPanel = null);
+                      unawaited(_applyXlsxCellFormat(align: 'left'));
+                    },
+                  ),
+                  fmtBtn(
+                    icon: Icon(Icons.format_align_center_rounded, size: 19, color: _xlsxAlign == 'center' ? AppColors.of(context) : cs.onSurface),
+                    tooltip: _tr('가운데 정렬', 'Align center', '居中对齐', '中央揃え'),
+                    active: _xlsxAlign == 'center',
+                    onTap: () {
+                      setState(() => _xlsxSubPanel = null);
+                      unawaited(_applyXlsxCellFormat(align: 'center'));
+                    },
+                  ),
+                  fmtBtn(
+                    icon: Icon(Icons.format_align_right_rounded, size: 19, color: _xlsxAlign == 'right' ? AppColors.of(context) : cs.onSurface),
+                    tooltip: _tr('오른쪽 정렬', 'Align right', '右对齐', '右揃え'),
+                    active: _xlsxAlign == 'right',
+                    onTap: () {
+                      setState(() => _xlsxSubPanel = null);
+                      unawaited(_applyXlsxCellFormat(align: 'right'));
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_xlsxSubPanel == 'size')
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                children: [
+                  for (final pt in _xlsxFontSizeOptions)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text('$pt', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        selected: pt == _xlsxFontSizePt,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) {
+                          setState(() => _xlsxSubPanel = null);
+                          unawaited(_applyXlsxCellFormat(fontSizePt: pt));
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (_xlsxSubPanel == 'color')
+            SizedBox(
+              height: 42,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                children: [
+                  for (final col in _hwpTextColorOptions)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() => _xlsxSubPanel = null);
+                          unawaited(_applyXlsxCellFormat(textColorHex: _colorToHex(col)));
+                        },
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: col,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: col.toARGB32() == _xlsxTextColor.toARGB32() ? AppColors.of(context) : cs.outlineVariant,
+                              width: col.toARGB32() == _xlsxTextColor.toARGB32() ? 2.5 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (_xlsxSubPanel == 'bg')
+            SizedBox(
+              height: 42,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() => _xlsxSubPanel = null);
+                        unawaited(_applyXlsxCellFormat(clearBg: true));
+                      },
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: _xlsxBgColor == null ? AppColors.of(context) : cs.outlineVariant, width: _xlsxBgColor == null ? 2.5 : 1),
+                        ),
+                        child: const Icon(Icons.block_rounded, size: 15, color: Colors.black54),
+                      ),
+                    ),
+                  ),
+                  for (final col in _xlsxFillColorOptions)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() => _xlsxSubPanel = null);
+                          unawaited(_applyXlsxCellFormat(bgColorHex: _colorToHex(col)));
+                        },
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: col,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _xlsxBgColor?.toARGB32() == col.toARGB32() ? AppColors.of(context) : cs.outlineVariant,
+                              width: _xlsxBgColor?.toARGB32() == col.toARGB32() ? 2.5 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
@@ -5657,13 +6004,16 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                       await _applyXlsxCellEdit(reload: false);
                       await _hwpController.selectSheet(index);
                       if (!mounted) return;
+                      final resolved = _xlsxEditor!.resolveSelection(index, 1, 1);
                       setState(() {
-                        _xlsxEditRow = 1;
-                        _xlsxEditCol = 1;
-                        _xlsxEditAddress = 'A1';
-                        _xlsxFormulaCtrl.text = _xlsxEditor!.getCellInputText(index, 1, 1);
+                        _xlsxEditRow = resolved.$1;
+                        _xlsxEditCol = resolved.$2;
+                        _xlsxEditAddress = resolved.$3;
+                        _xlsxSelectionRange = resolved.$4;
+                        _xlsxFormulaCtrl.text = _xlsxEditor!.getCellInputText(index, resolved.$1, resolved.$2);
+                        _syncXlsxFormatState(index, resolved.$1, resolved.$2);
                       });
-                      await _hwpController.selectSpreadsheetCell('A1');
+                      await _hwpController.selectSpreadsheetCell(_xlsxSelectionRange);
                     } else {
                       await _hwpController.selectSheet(index);
                     }
@@ -5672,6 +6022,7 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                 ),
               ),
               if (_isXlsxEditMode) _buildXlsxFormulaBar(context),
+              if (_isXlsxEditMode) _buildXlsxFormatBar(context),
               Expanded(
                 child: AfterRouteTransition(
                   builder: (_) => UiUnscale(child: _buildDocumentViewer(isLandscape)),

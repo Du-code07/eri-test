@@ -612,6 +612,10 @@ class I18nExtra {
     'Clear cell': ['Effacer la cellule', 'Очистить ячейку', 'Borrar celda'],
     'Result': ['Résultat', 'Результат', 'Resultado'],
     'Edit Sheet': ['Modifier la feuille', 'Правка листа', 'Editar hoja'],
+    'Fill color': ['Couleur de remplissage', 'Цвет заливки', 'Color de relleno'],
+    'Align left': ['Aligner à gauche', 'По левому краю', 'Alinear a la izquierda'],
+    'Align center': ['Centrer', 'По центру', 'Centrar'],
+    'Align right': ['Aligner à droite', 'По правому краю', 'Alinear a la derecha'],
   };
 
   /// 바뀌는 값(\$n 등)이 들어 있는 문구: [영어, 프랑스어, 러시아어, 스페인어]

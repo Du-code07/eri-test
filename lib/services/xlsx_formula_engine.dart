@@ -6,12 +6,23 @@ class XlsxVal {
   final double numVal;
   final String strVal;
   final bool boolVal;
+  final bool isDate;
+  final bool isDateTime;
   final List<List<XlsxVal>>? rangeVal;
 
-  const XlsxVal._(this.kind, {this.numVal = 0, this.strVal = '', this.boolVal = false, this.rangeVal});
+  const XlsxVal._(
+    this.kind, {
+    this.numVal = 0,
+    this.strVal = '',
+    this.boolVal = false,
+    this.isDate = false,
+    this.isDateTime = false,
+    this.rangeVal,
+  });
 
   const XlsxVal.empty() : this._('empty');
-  const XlsxVal.num(double v) : this._('num', numVal: v);
+  const XlsxVal.num(double v, {bool isDate = false, bool isDateTime = false})
+      : this._('num', numVal: v, isDate: isDate, isDateTime: isDateTime);
   const XlsxVal.str(String s) : this._('str', strVal: s);
   const XlsxVal.boolVal(bool b) : this._('bool', boolVal: b);
   const XlsxVal.err(String code) : this._('err', strVal: code);
@@ -62,6 +73,7 @@ class XlsxVal {
       case 'empty':
         return '';
       case 'num':
+        if (isDate) return formatExcelDate(numVal, includeTime: isDateTime);
         return formatExcelNumber(numVal);
       case 'str':
       case 'err':
@@ -71,6 +83,17 @@ class XlsxVal {
       default:
         return '';
     }
+  }
+
+  static String formatExcelDate(double serial, {bool includeTime = false}) {
+    final dt = XlsxFormulaEngine.serialToDate(serial);
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    if (!includeTime) return '$y-$m-$d';
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$y-$m-$d $hh:$mm';
   }
 
   static String formatExcelNumber(double v) {
@@ -208,9 +231,9 @@ class XlsxFormulaEngine {
 
   /// Excel 1900 직렬 날짜 → DateTime
   static DateTime serialToDate(double serial) {
-    // Excel 1900 윤년 버그 보정: 60(1900-02-29) 이후는 1899-12-30 기준
     final int days = serial.floor();
     final double frac = serial - days;
+    // Excel 1900 윤년 버그 보정: 1899-12-30 + days (days >= 61)
     final int adj = days > 60 ? days : days + 1;
     final DateTime base = DateTime(1899, 12, 30).add(Duration(days: adj));
     final int ms = (frac * 86400000).round();
@@ -280,7 +303,6 @@ List<_Tok> _tokenize(String s) {
       i++;
       continue;
     }
-    // 문자열 리터럴 "..."
     if (ch == 34) {
       i++;
       final buf = StringBuffer();
@@ -301,7 +323,6 @@ List<_Tok> _tokenize(String s) {
       out.add(_Tok(_TokKind.str, buf.toString()));
       continue;
     }
-    // 따옴표 시트 이름 'Sheet 1'!A1
     if (ch == 39) {
       i++;
       final buf = StringBuffer();
@@ -322,7 +343,6 @@ List<_Tok> _tokenize(String s) {
       out.add(_Tok(_TokKind.ident, buf.toString()));
       continue;
     }
-    // 숫자
     if ((ch >= 48 && ch <= 57) || (ch == 46 && i + 1 < n && s.codeUnitAt(i + 1) >= 48 && s.codeUnitAt(i + 1) <= 57)) {
       final int start = i;
       while (i < n && s.codeUnitAt(i) >= 48 && s.codeUnitAt(i) <= 57) i++;
@@ -341,7 +361,6 @@ List<_Tok> _tokenize(String s) {
       out.add(_Tok(_TokKind.num, s.substring(start, i)));
       continue;
     }
-    // 오류 리터럴 #DIV/0!, #VALUE!, #N/A 등
     if (ch == 35) {
       final int start = i;
       i++;
@@ -349,7 +368,6 @@ List<_Tok> _tokenize(String s) {
       out.add(_Tok(_TokKind.ident, s.substring(start, i)));
       continue;
     }
-    // 2글자 연산자
     if (i + 1 < n) {
       final two = s.substring(i, i + 2);
       if (two == '<>' || two == '<=' || two == '>=') {
@@ -369,7 +387,6 @@ List<_Tok> _tokenize(String s) {
       i++;
       continue;
     }
-    // 식별자 / 셀 참조 / 시트 이름 (한글 포함)
     final int start = i;
     while (i < n && !' \t\r\n(),:!+-*/^%&=<>"\''.contains(s[i])) {
       i++;
@@ -413,10 +430,8 @@ class _Parser {
       next();
       final right = _parseAddSub();
       final a = _scalar(left), b = _scalar(right);
-      if (a.isErr) { left = a; continue; }
-      if (b.isErr) { left = b; continue; }
-      if (a.isUnsupported) { left = a; continue; }
-      if (b.isUnsupported) { left = b; continue; }
+      if (a.isErr || a.isUnsupported) { left = a; continue; }
+      if (b.isErr || b.isUnsupported) { left = b; continue; }
       left = XlsxVal.str('${a.toText()}${b.toText()}');
     }
     return left;
@@ -490,22 +505,19 @@ class _Parser {
       return inner;
     }
     if (t.kind == _TokKind.ident) {
-      // 오류 리터럴
       if (t.text.startsWith('#')) {
         next();
         return XlsxVal.err(t.text.toUpperCase());
       }
-      // 함수 호출: NAME(...)
       if (peek(1).kind == _TokKind.lparen) {
         final String fnName = next().text.toUpperCase();
-        next(); // '('
+        next();
         return _evalFunction(fnName);
       }
-      // 시트 참조: Sheet!A1 또는 Sheet!A1:B10
       String? sheetName;
       if (peek(1).kind == _TokKind.bang) {
         sheetName = next().text;
-        next(); // '!'
+        next();
       }
       final String firstRef = next().text;
       if (sheetName == null) {
@@ -517,7 +529,6 @@ class _Parser {
       if (a == null) {
         return const XlsxVal.err('#NAME?');
       }
-      // 범위 참조: A1:B10
       if (cur.kind == _TokKind.colon) {
         next();
         if (peek(1).kind == _TokKind.bang) {
@@ -537,7 +548,6 @@ class _Parser {
   XlsxVal _resolveRange(String? sheet, int r1, int c1, int r2, int c2) {
     final int top = math.min(r1, r2), bottom = math.max(r1, r2);
     final int left = math.min(c1, c2), right = math.max(c1, c2);
-    // 과도한 전체 열/행 참조 안전 상한 (예: A1:A1048576 → 최대 50,000셀)
     final int maxRows = math.min(bottom, top + 5000);
     final int maxCols = math.min(right, left + 200);
     final List<List<XlsxVal>> grid = [];
@@ -551,7 +561,6 @@ class _Parser {
     return XlsxVal.range(grid);
   }
 
-  /// 인자 파싱 (괄호 닫을 때까지)
   List<XlsxVal> _parseArgs() {
     final List<XlsxVal> args = [];
     if (cur.kind == _TokKind.rparen) {
@@ -582,7 +591,6 @@ class _Parser {
     return args;
   }
 
-  /// 지연 평가를 위해 인자의 토큰 범위를 건너뛰기
   void _skipBalancedArg() {
     int depth = 0;
     while (cur.kind != _TokKind.eof) {
@@ -621,23 +629,13 @@ class _Parser {
   }
 
   XlsxVal _evalFunction(String fn) {
-    // 지연 평가가 필요한 함수: IF, IFERROR, IFS
     if (fn == 'IF') {
       final cond = _scalar(parseExpression());
-      if (cond.isErr || cond.isUnsupported) {
-        _consumeUntilRparen();
-        return cond;
-      }
+      if (cond.isErr || cond.isUnsupported) { _consumeUntilRparen(); return cond; }
       final b = cond.toBoolOrNull();
-      if (b == null) {
-        _consumeUntilRparen();
-        return const XlsxVal.err('#VALUE!');
-      }
-      if (cur.kind != _TokKind.comma) {
-        _consumeUntilRparen();
-        return XlsxVal.boolVal(b);
-      }
-      next(); // ','
+      if (b == null) { _consumeUntilRparen(); return const XlsxVal.err('#VALUE!'); }
+      if (cur.kind != _TokKind.comma) { _consumeUntilRparen(); return XlsxVal.boolVal(b); }
+      next();
       if (b) {
         final trueVal = cur.kind == _TokKind.comma || cur.kind == _TokKind.rparen ? const XlsxVal.num(0) : parseExpression();
         _consumeUntilRparen();
@@ -672,20 +670,11 @@ class _Parser {
     if (fn == 'IFS') {
       while (cur.kind != _TokKind.eof && cur.kind != _TokKind.rparen) {
         final cond = _scalar(parseExpression());
-        if (cond.isErr || cond.isUnsupported) {
-          _consumeUntilRparen();
-          return cond;
-        }
-        if (cur.kind != _TokKind.comma) {
-          _consumeUntilRparen();
-          return const XlsxVal.err('#N/A');
-        }
+        if (cond.isErr || cond.isUnsupported) { _consumeUntilRparen(); return cond; }
+        if (cur.kind != _TokKind.comma) { _consumeUntilRparen(); return const XlsxVal.err('#N/A'); }
         next();
         final b = cond.toBoolOrNull();
-        if (b == null) {
-          _consumeUntilRparen();
-          return const XlsxVal.err('#VALUE!');
-        }
+        if (b == null) { _consumeUntilRparen(); return const XlsxVal.err('#VALUE!'); }
         if (b) {
           final res = parseExpression();
           _consumeUntilRparen();
@@ -699,7 +688,6 @@ class _Parser {
     }
 
     final List<XlsxVal> args = _parseArgs();
-    // 지원 불가 함수 전파
     for (final a in args) {
       if (a.isUnsupported) return a;
     }
@@ -707,7 +695,6 @@ class _Parser {
   }
 
   XlsxVal _dispatchFunction(String fn, List<XlsxVal> args) {
-    // ── 합계·통계 ──
     switch (fn) {
       case 'SUM':
         return _aggNumbers(args, (nums) => nums.fold<double>(0, (a, b) => a + b), emptyValue: 0);
@@ -715,23 +702,17 @@ class _Parser {
         return _aggNumbers(args, (nums) => nums.fold<double>(0, (a, b) => a + b) / nums.length, errOnEmpty: '#DIV/0!');
       case 'COUNT': {
         int cnt = 0;
-        for (final v in _flatten(args)) {
-          if (v.isNum) cnt++;
-        }
+        for (final v in _flatten(args)) { if (v.isNum) cnt++; }
         return XlsxVal.num(cnt.toDouble());
       }
       case 'COUNTA': {
         int cnt = 0;
-        for (final v in _flatten(args)) {
-          if (!v.isEmpty) cnt++;
-        }
+        for (final v in _flatten(args)) { if (!v.isEmpty) cnt++; }
         return XlsxVal.num(cnt.toDouble());
       }
       case 'COUNTBLANK': {
         int cnt = 0;
-        for (final v in _flatten(args)) {
-          if (v.isEmpty || (v.isStr && v.strVal.isEmpty)) cnt++;
-        }
+        for (final v in _flatten(args)) { if (v.isEmpty || (v.isStr && v.strVal.isEmpty)) cnt++; }
         return XlsxVal.num(cnt.toDouble());
       }
       case 'MIN':
@@ -747,7 +728,6 @@ class _Parser {
       case 'PRODUCT':
         return _aggNumbers(args, (nums) => nums.fold<double>(1, (a, b) => a * b), emptyValue: 0);
 
-      // ── 조건부 집계 ──
       case 'SUMIF': {
         if (args.length < 2) return const XlsxVal.err('#VALUE!');
         final range = _asFlatList(args[0]);
@@ -756,9 +736,7 @@ class _Parser {
         double total = 0;
         final int len = math.min(range.length, sumRange.length);
         for (int i = 0; i < len; i++) {
-          if (_matchesCriteria(range[i], crit)) {
-            if (sumRange[i].isNum) total += sumRange[i].numVal;
-          }
+          if (_matchesCriteria(range[i], crit) && sumRange[i].isNum) total += sumRange[i].numVal;
         }
         return XlsxVal.num(total);
       }
@@ -771,10 +749,7 @@ class _Parser {
         int cnt = 0;
         final int len = math.min(range.length, avgRange.length);
         for (int i = 0; i < len; i++) {
-          if (_matchesCriteria(range[i], crit) && avgRange[i].isNum) {
-            total += avgRange[i].numVal;
-            cnt++;
-          }
+          if (_matchesCriteria(range[i], crit) && avgRange[i].isNum) { total += avgRange[i].numVal; cnt++; }
         }
         return cnt == 0 ? const XlsxVal.err('#DIV/0!') : XlsxVal.num(total / cnt);
       }
@@ -783,9 +758,7 @@ class _Parser {
         final range = _asFlatList(args[0]);
         final crit = _scalar(args[1]);
         int cnt = 0;
-        for (final cell in range) {
-          if (_matchesCriteria(cell, crit)) cnt++;
-        }
+        for (final cell in range) { if (_matchesCriteria(cell, crit)) cnt++; }
         return XlsxVal.num(cnt.toDouble());
       }
       case 'SUMIFS': {
@@ -825,7 +798,6 @@ class _Parser {
         return XlsxVal.num(cnt.toDouble());
       }
 
-      // ── 논리 ──
       case 'AND': {
         bool any = false;
         for (final v in _flatten(args)) {
@@ -858,7 +830,6 @@ class _Parser {
         return b == null ? const XlsxVal.err('#VALUE!') : XlsxVal.boolVal(!b);
       }
 
-      // ── 수학·반올림 ──
       case 'ROUND':
       case 'ROUNDUP':
       case 'ROUNDDOWN': {
@@ -914,7 +885,6 @@ class _Parser {
       case 'RAND':
         return XlsxVal.num(XlsxFormulaEngine._rng.nextDouble());
 
-      // ── 조회·참조 ──
       case 'VLOOKUP': {
         if (args.length < 3) return const XlsxVal.err('#VALUE!');
         final key = _scalar(args[0]);
@@ -974,7 +944,6 @@ class _Parser {
           if (cArg.$2 != null) return cArg.$2!;
           ci = cArg.$1.truncate();
         } else if (grid.length == 1 && ri > 1) {
-          // 1행 범위에서 INDEX(A1:E1, 3) 형태 허용
           return ri <= grid[0].length ? grid[0][ri - 1] : const XlsxVal.err('#REF!');
         }
         if (ri < 1 || ri > grid.length || ci < 1 || ci > grid[ri - 1].length) return const XlsxVal.err('#REF!');
@@ -1021,7 +990,6 @@ class _Parser {
         return fallback;
       }
 
-      // ── 텍스트 ──
       case 'CONCAT':
       case 'CONCATENATE': {
         final buf = StringBuffer();
@@ -1109,11 +1077,11 @@ class _Parser {
         return XlsxVal.str(_formatTextFunction(v, fmt));
       }
 
-      // ── 날짜·시간 ──
+      // ── 날짜·시간 (날짜 플래그 포함 → YYYY-MM-DD 표시 + 날짜 서식 자동 부여) ──
       case 'TODAY':
-        return XlsxVal.num(XlsxFormulaEngine.dateToSerial(DateTime.now(), includeTime: false));
+        return XlsxVal.num(XlsxFormulaEngine.dateToSerial(DateTime.now(), includeTime: false), isDate: true);
       case 'NOW':
-        return XlsxVal.num(XlsxFormulaEngine.dateToSerial(DateTime.now(), includeTime: true));
+        return XlsxVal.num(XlsxFormulaEngine.dateToSerial(DateTime.now(), includeTime: true), isDate: true, isDateTime: true);
       case 'DATE': {
         if (args.length < 3) return const XlsxVal.err('#VALUE!');
         final y = _numArg(args[0]), m = _numArg(args[1]), d = _numArg(args[2]);
@@ -1123,7 +1091,7 @@ class _Parser {
         int yr = y.$1.truncate();
         if (yr >= 0 && yr < 1900) yr += 1900;
         final dt = DateTime(yr, m.$1.truncate(), d.$1.truncate());
-        return XlsxVal.num(XlsxFormulaEngine.dateToSerial(dt));
+        return XlsxVal.num(XlsxFormulaEngine.dateToSerial(dt), isDate: true);
       }
       case 'YEAR':
       case 'MONTH':
@@ -1175,9 +1143,7 @@ class _Parser {
     final List<XlsxVal> out = [];
     for (final a in args) {
       if (a.isRange) {
-        for (final row in a.rangeVal!) {
-          out.addAll(row);
-        }
+        for (final row in a.rangeVal!) out.addAll(row);
       } else {
         out.add(a);
       }
@@ -1186,7 +1152,6 @@ class _Parser {
   }
 
   List<XlsxVal> _asFlatList(XlsxVal v) => _flatten([v]);
-
   List<List<XlsxVal>> _asGrid(XlsxVal v) => v.isRange ? v.rangeVal! : [[v]];
 
   (double, XlsxVal?) _numArg(XlsxVal v) {
@@ -1228,15 +1193,20 @@ class _Parser {
     final na = a.toNumberOrNull(), nb = b.toNumberOrNull();
     if (na == null || nb == null) return const XlsxVal.err('#VALUE!');
     switch (op) {
-      case '+': return XlsxVal.num(na + nb);
-      case '-': return XlsxVal.num(na - nb);
-      case '*': return XlsxVal.num(na * nb);
-      case '/': return nb == 0 ? const XlsxVal.err('#DIV/0!') : XlsxVal.num(na / nb);
+      case '+':
+        return XlsxVal.num(na + nb, isDate: (a.isDate && !b.isDate) || (!a.isDate && b.isDate));
+      case '-':
+        return XlsxVal.num(na - nb, isDate: a.isDate && !b.isDate);
+      case '*':
+        return XlsxVal.num(na * nb);
+      case '/':
+        return nb == 0 ? const XlsxVal.err('#DIV/0!') : XlsxVal.num(na / nb);
       case '^': {
         final r = math.pow(na, nb).toDouble();
         return r.isNaN || r.isInfinite ? const XlsxVal.err('#NUM!') : XlsxVal.num(r);
       }
-      default: return const XlsxVal.err('#VALUE!');
+      default:
+        return const XlsxVal.err('#VALUE!');
     }
   }
 
@@ -1265,7 +1235,6 @@ class _Parser {
     if ((a.isStr || a.isEmpty) && (b.isStr || b.isEmpty)) {
       return a.toText().toLowerCase().compareTo(b.toText().toLowerCase());
     }
-    // Excel 타입 순서: 숫자 < 문자열 < 불리언
     int rank(XlsxVal v) => v.isNum ? 0 : v.isStr ? 1 : v.isBool ? 2 : -1;
     return rank(a).compareTo(rank(b));
   }
@@ -1291,9 +1260,7 @@ class _Parser {
       final rhsStr = m.group(2)!.trim();
       final rhsNum = double.tryParse(rhsStr);
       final XlsxVal rhs = rhsNum != null ? XlsxVal.num(rhsNum) : XlsxVal.str(rhsStr);
-      if (rhsNum != null && !cell.isNum) {
-        return op == '<>';
-      }
+      if (rhsNum != null && !cell.isNum) return op == '<>';
       final cmp = _compareValues(cell, rhs);
       if (cmp == null) return false;
       return switch (op) {
@@ -1306,7 +1273,6 @@ class _Parser {
         _ => false,
       };
     }
-    // 와일드카드 (*, ?) 지원
     if (s.contains('*') || s.contains('?')) {
       final escaped = RegExp.escape(s).replaceAll(r'\*', '.*').replaceAll(r'\?', '.');
       return RegExp('^$escaped\$', caseSensitive: false).hasMatch(cell.toText());
@@ -1328,7 +1294,6 @@ class _Parser {
 
   String _formatTextFunction(XlsxVal v, String fmt) {
     final String lower = fmt.toLowerCase();
-    // 날짜 형식
     if (lower.contains('yyyy') || lower.contains('mm') || lower.contains('dd')) {
       final dt = _toDate(v);
       if (dt != null) {
