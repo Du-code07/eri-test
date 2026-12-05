@@ -645,7 +645,7 @@ class _HwpViewerState extends State<HwpViewer> {
       if (_disposed || _failed || generation != _generation) return;
       int offset = 0;
       while (offset < bytes.length && !_disposed && !_failed && generation == _generation) {
-        final int end = math.min(bytes.length, offset + _chunkBytes);
+        final int end = (offset + _chunkBytes < bytes.length) ? offset + _chunkBytes : bytes.length;
         final chunk = Uint8List.sublistView(bytes, offset, end);
         await _invoke('appendChunk', [offset, base64Encode(chunk)]);
         offset = end;
